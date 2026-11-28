@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import type { FC } from 'react';
-import { ArrowLeft, Bell, ChartPie, ChartSpline, Command, Compass, LayoutDashboard, ListOrdered, Menu, Newspaper, PanelLeftClose, PanelLeftOpen, Sparkles, Target, Upload, X } from 'lucide-react';
+import { ArrowLeft, Bell, ChartPie, ChartSpline, Compass, LayoutDashboard, ListOrdered, Menu, Newspaper, PanelLeftClose, PanelLeftOpen, Sparkles, Target, Upload, X } from 'lucide-react';
 import { api } from './api/client';
 import { ROUTES, routeFromHash, useHash } from './router';
 import type { AppRoute } from './router';
@@ -197,7 +197,7 @@ function Shell() {
     return () => document.removeEventListener('click', onClick);
   }, [route, openPanel]);
 
-  // Atalho de teclado da barra de comando: Ctrl/⌘+K abre a pergunta à IA.
+  // Atalho de teclado: Ctrl/⌘+K abre a pergunta à IA.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -247,16 +247,14 @@ function Shell() {
           <button type="button" className="app-menu-toggle button button--ghost button--sm" aria-expanded={menuOpen} aria-label={menuOpen ? t('Fechar menu') : t('Abrir menu')} onClick={() => setMenuOpen((o) => !o)}>
             {menuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
+          {/* Cabeçalho enxuto: o módulo já aparece no menu lateral e a IA tem o ícone ao lado dos alertas. */}
           <div className="cx-header__title">
-            <span className="cx-crumb"><ModuleBadge id={current.module} /></span>
             <h1>{currentLabel}</h1>
           </div>
-          <a className="cx-command" href={ROUTES.ai} aria-label={t('Pergunte ao Valyra (Ctrl+K)')}>
-            <Sparkles size={15} aria-hidden="true" />
-            <span>{t('Pergunte sobre seu dinheiro…')}</span>
-            <kbd><Command size={11} aria-hidden="true" />K</kbd>
-          </a>
           <ApiStatus route={route} />
+          <a className="cx-icon-link cx-icon-link--ai" href={ROUTES.ai} aria-label={t('Pergunte ao Valyra (Ctrl+K)')} title={t('Pergunte ao Valyra · Ctrl+K')}>
+            <Sparkles size={18} aria-hidden="true" />
+          </a>
           <div className="cx-alerts-anchor">
             <button type="button" className="cx-icon-link" data-alerts-trigger aria-expanded={alertsOpen} aria-haspopup="dialog"
               aria-label={newAlerts ? t('Alertas, {n} novos', { n: newAlerts }) : t('Alertas')} onClick={() => setAlertsOpen((o) => !o)}>

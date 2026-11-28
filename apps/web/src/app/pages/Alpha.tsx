@@ -6,9 +6,10 @@ import { api } from '../api/client';
 import { askHref } from '../api/ai';
 import type { DerivedSignalOut, IndicatorOut, PointOut, RadarOut, SourceStatusOut } from '../../lib/api/schema';
 import { Sparkline } from '../Market';
-import { compareDecimal, formatDecimal, formatIsoDate, formatInstant, formatMonth } from '../money';
+import { compareDecimal, formatDecimal, formatIsoDate, formatInstant, formatMonth, intlLocale } from '../money';
 import { Async, Card, Empty } from '../ui';
 import { useApi } from '../useApi';
+import { Formula, StatGrid, TechDetails } from '../Insights';
 import { useProfile } from '../useProfile';
 import { t as tr } from '../i18n';
 
@@ -87,6 +88,35 @@ function shape(values: string[]): number[] {
   return nums.map((v) => ((v - lo) * 100) / span);
 }
 
+/*
+ * Estatística descritiva da janela coletada. Ao contrário do valor publicado (texto da fonte,
+ * exibido sem conversão), estes números são derivados no navegador e aparecem arredondados e
+ * rotulados como cálculo da Valyra; nenhum deles é previsão.
+ */
+const num = (v: number, digits = 2) => v.toLocaleString(intlLocale(), { minimumFractionDigits: 0, maximumFractionDigits: digits });
+
+export function windowStats(values: string[]) {
+  const n = values.map(Number);
+  if (!n.length) return null;
+  const first = n[0];
+  const last = n[n.length - 1];
+  const mean = n.reduce((a, b) => a + b, 0) / n.length;
+  const sd = n.length > 1 ? Math.sqrt(n.reduce((a, b) => a + (b - mean) ** 2, 0) / (n.length - 1)) : 0;
+  return { first, last, change: last - first, changePct: first !== 0 ? ((last - first) * 100) / Math.abs(first) : null, mean, sd, min: Math.min(...n), max: Math.max(...n), count: n.length };
+}
+
+/** IPCA acumulado dos últimos 12 meses, composto: Π(1 + mês/100) − 1. Null sem 12 meses. */
+export function ipca12(ipca?: IndicatorOut): number | null {
+  if (!ipca || ipca.periodicity !== 'monthly' || ipca.history.length < 12) return null;
+  const acc = ipca.history.slice(-12).reduce((a, h) => a * (1 + Number(h.value) / 100), 1);
+  return (acc - 1) * 100;
+}
+
+/** Juro real ex-post pela equação de Fisher: (1 + Selic) ÷ (1 + IPCA 12m) − 1, em % ao ano. */
+export function realRate(selic: number, inflation12: number): number {
+  return ((1 + selic / 100) / (1 + inflation12 / 100) - 1) * 100;
+}
+
 const Stamp: FC<{ p: PointOut }> = ({ p }) => (
   <p className="ax-stamp">
     {tr('Publicado {published} · coletado {ingested}', { published: formatInstant(p.published_at), ingested: formatInstant(p.ingested_at) })}
@@ -107,6 +137,8 @@ const Pulse: FC<{ r: RadarOut }> = ({ r }) => {
   const cdi = find(CDI);
   const climate = r.signals.filter((s) => s.theme === 'clima').length;
   const regions = new Set(r.indicators.filter((i) => i.theme === 'clima').map((i) => i.region?.slug)).size;
+  const infl = ipca12(ipca);
+  const real = selic && infl !== null ? realRate(Number(selic.latest.value), infl) : null;
   const tile = (label: string, value: string, hint: string, t: 'up' | 'down' | 'flat' = 'flat') => (
     <div className={`ax-pulse__tile ax-pulse__tile--${t}`}>
       <dt>{tr(label)}</dt>
@@ -120,6 +152,7 @@ const Pulse: FC<{ r: RadarOut }> = ({ r }) => {
       {tile('IPCA do mês', ipca ? `${formatDecimal(ipca.latest.value)}%` : '—', ipca ? referenceLabel(ipca, ipca.latest) : tr('sem coleta'), ipca ? tone(ipca) : 'flat')}
       {tile('CDI', cdi ? `${formatDecimal(cdi.latest.value)}%` : '—', cdi ? `${tr('ao dia')} · ${referenceLabel(cdi, cdi.latest)}` : tr('sem coleta'))}
       {tile('Clima fora do padrão', regions ? tr('{n} de {total}', { n: climate, total: regions }) : '—', regions ? tr('regiões produtoras') : tr('sem coleta'), climate ? 'down' : 'flat')}
+      {real !== null && tile('Juro real', `${num(real)}%`, `Selic − IPCA 12m (${num(infl!)}%) · Fisher`, real > 0 ? 'up' : 'down')}
       {tile('Sinais', String(r.signals.length), tr('por regras versionadas'))}
     </dl>
   );
@@ -137,6 +170,14 @@ const MacroCard: FC<{ i: IndicatorOut; onOpen: (key: string) => void }> = ({ i, 
       </header>
       <p className="ax-card__value"><strong>{formatDecimal(i.latest.value)}</strong><small>{tr(i.unit_label)}</small></p>
       <Sparkline values={shape(i.history.map((h) => h.value))} width={240} height={44} className="ax-spark" />
+      {(() => {
+        const w = windowStats(i.history.map((h) => h.value));
+        return w && w.count > 1 ? (
+          <p className="ax-window">
+            {tr('Na janela de {n} pontos:', { n: w.count })} <b className={w.change > 0 ? 'ax-up' : w.change < 0 ? 'ax-down' : undefined}>{w.change > 0 ? '+' : ''}{num(w.change, 4)}</b> · {tr('mín.')} {num(w.min, 4)} · {tr('máx.')} {num(w.max, 4)}
+          </p>
+        ) : null;
+      })()}
       <footer className="ax-card__foot">
         <span>{tr('Referência:')} <b>{referenceLabel(i, i.latest)}</b></span>
         <DetailsButton i={i} onOpen={onOpen} />
@@ -308,6 +349,7 @@ const Drawer: FC<{ i: IndicatorOut; onClose: () => void }> = ({ i, onClose }) =>
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   const recent = [...i.history].reverse().slice(0, 8);
+  const stats = windowStats(i.history.map((h) => h.value));
   const question = i.region
     ? tr('O que a chuva recente em {region} mostra e com quais limites?', { region: i.region.name })
     : tr('O que o indicador {title} mostra hoje e com quais limites?', { title: tr(i.title) });
@@ -325,6 +367,17 @@ const Drawer: FC<{ i: IndicatorOut; onClose: () => void }> = ({ i, onClose }) =>
           <button ref={close} type="button" className="vx-icon-btn" onClick={onClose} aria-label={tr('Fechar detalhes')}><X size={18} /></button>
         </header>
         <DetailChart i={i} />
+        {stats && stats.count > 1 && (
+          <>
+            <h3 className="ax-drawer__sub">{tr('Estatística da janela')}</h3>
+            <StatGrid label={tr('Estatística de {title}', { title: tr(i.title) })} cols={3} items={[
+              { label: tr('Variação na janela'), value: `${stats.change > 0 ? '+' : ''}${num(stats.change, 4)}`, hint: stats.changePct !== null ? tr('{pct}% sobre o primeiro ponto', { pct: `${stats.changePct > 0 ? '+' : ''}${num(stats.changePct, 1)}` }) : tr(i.unit_label) },
+              { label: tr('Média'), value: num(stats.mean, 4), hint: `${tr('{n} pontos', { n: stats.count })} · ${tr(i.unit_label)}` },
+              { label: tr('Desvio padrão'), value: num(stats.sd, 4), hint: stats.mean !== 0 ? tr('coef. de variação {pct}%', { pct: num((stats.sd * 100) / Math.abs(stats.mean), 1) }) : tr('dispersão') },
+            ]} />
+            <p className="ix-note">{tr('Calculado pela Valyra sobre os pontos publicados nesta janela, arredondado para leitura. Não é previsão.')}</p>
+          </>
+        )}
         <h3 className="ax-drawer__sub">{tr('Últimas observações')}</h3>
         <table className="ax-table">
           <thead><tr><th scope="col">{tr('Referência')}</th><th scope="col">{tr('Valor')}</th></tr></thead>
@@ -424,6 +477,16 @@ const Board: FC<{ r: RadarOut }> = ({ r }) => {
           </Card>
         </div>
       </div>
+      <TechDetails title={tr('Como ler o radar')}>
+        <dl className="ix-formulas">
+          <Formula term={tr('Três instantes por número')} expr={tr('referência ≠ publicação ≠ coleta')}>{tr('Referência é o período medido; publicação, quando a fonte divulgou; coleta, quando a Valyra leu. O corte “ver como estava em” só enxerga o que já tinha sido publicado (sem olhar o futuro).')}</Formula>
+          <Formula term={tr('Juro real ex-post')} expr={tr('(1 + Selic meta) ÷ (1 + IPCA acumulado em 12 meses) − 1')}>{tr('Equação de Fisher com a inflação já observada. Mostra quanto a Selic rende acima da inflação passada; não é a taxa real esperada.')}</Formula>
+          <Formula term={tr('IPCA em 12 meses')} expr={tr('Π (1 + IPCA do mês ÷ 100) − 1, nos 12 últimos meses publicados')}>{tr('Composto, não somado. Só aparece com 12 meses na janela.')}</Formula>
+          <Formula term={tr('Anomalia de chuva')} expr={tr('(chuva em 30 dias ÷ média da mesma janela nos 10 anos anteriores − 1) × 100')}>{tr('Abaixo de zero, mais seco que o normal para a época.')}</Formula>
+          <Formula term={tr('Estatística da janela')} expr={tr('variação = último − primeiro; desvio padrão amostral')}>{tr('Calculada no navegador sobre os pontos coletados e arredondada; o valor oficial é sempre o texto da fonte.')}</Formula>
+          <Formula term={tr('Sinais')} expr={tr('regras fixas e versionadas sobre os dados publicados')}>{tr('Cada sinal cita os pontos que o geraram e as limitações. A IA só explica; não cria números.')}</Formula>
+        </dl>
+      </TechDetails>
       {selected && <Drawer i={selected} onClose={() => setOpen(null)} />}
     </>
   );

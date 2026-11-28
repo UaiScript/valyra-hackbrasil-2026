@@ -235,20 +235,16 @@ test('central separa saldo realizado de hoje e projeção dos próximos 30 dias'
   await expect(page.getByText('24 dias restantes · 90% usado')).toBeVisible();
 });
 
-test('app usa os nomes dos módulos da landing no menu e no cabeçalho', async ({ page }) => {
+test('app usa os nomes dos módulos da landing no menu, com cabeçalho enxuto', async ({ page }) => {
   await mockApi(page);
   await page.goto('/#/app');
-  await expect(page.locator('.cx-crumb')).toContainText('Valyra Finance');
-  await expect(page.locator('.cx-crumb')).toContainText('Planejar o orçamento');
   const titles = page.locator('.cx-nav__title');
   // Mesma ordem da landing: 01 Finance, 02 Alpha, 03 AI.
   await expect(titles).toHaveText(['Valyra Finance', 'Alternative Alpha', 'Valyra AI']);
-  await page.goto('/#/app/alpha');
-  await expect(page.locator('.cx-crumb')).toContainText('Alternative Alpha');
-  await expect(page.locator('.cx-crumb')).toContainText('Investigar o contexto econômico');
-  await page.goto('/#/app/valyra-ai');
-  await expect(page.locator('.cx-crumb')).toContainText('Valyra AI');
-  await expect(page.locator('.cx-crumb')).toContainText('Compreender evidências');
+  // O cabeçalho mostra só o título da tela: sem selo do módulo nem barra de pergunta.
+  await expect(page.locator('.cx-header .cx-module')).toHaveCount(0);
+  await expect(page.getByText('Pergunte sobre seu dinheiro…')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Pergunte ao Valyra (Ctrl+K)' })).toBeVisible();
 });
 
 test('central cabe na largura da tela, sem rolagem lateral nem saldo cortado', async ({ page }) => {
@@ -330,9 +326,16 @@ test('resumo do mês mostra totais, categorias e navega para o mês anterior', a
   const calls = await mockApi(page);
   await page.goto('/#/app/resumo');
   await expect(page.getByRole('heading', { name: 'novembro de 2026' })).toBeVisible();
-  await expect(page.getByText('R$ 4.200,00')).toBeVisible();
-  await expect(page.getByText('-R$ 1.800,00')).toBeVisible();
-  await expect(page.getByText('78% do total')).toBeVisible();
+  await expect(page.locator('.vx-totals').getByText('R$ 4.200,00')).toBeVisible();
+  const out = page.locator('.ix-cats--out');
+  await expect(out.locator('.ix-cat__value').getByText('-R$ 1.800,00')).toBeVisible();
+  await expect(out.getByText('78% do total')).toBeVisible();
+  // Camada técnica: indicadores do mês e a categoria abre os lançamentos que formam o total.
+  await expect(page.getByRole('heading', { name: 'Maiores despesas do mês' })).toBeVisible();
+  await expect(page.getByLabel('Indicadores do mês')).toContainText('Concentração');
+  await out.getByRole('button', { name: /Mercado/ }).click();
+  await expect(out.locator('.ix-drill')).toContainText('Supermercado BH');
+  await expect(page.getByText('Camada técnica').first()).toBeVisible();
   await page.getByRole('button', { name: 'Mês anterior' }).click();
   await expect.poll(() => calls.some((c) => c.url.includes('/summary') && c.url.includes('month=2026-10'))).toBe(true);
 });
@@ -342,7 +345,10 @@ test('projeção mostra saldo previsto, recorrências e troca o horizonte', asyn
   await page.goto('/#/app/projecao');
   await expect(page.getByText('R$ 4.735,20').first()).toBeVisible();
   await expect(page.getByRole('img', { name: /Projeção de 3 dias/ })).toBeVisible();
-  await expect(page.getByText('Netflix.com')).toBeVisible();
+  await expect(page.locator('.vx-timeline').getByText('Netflix.com')).toBeVisible();
+  // Cascata: do saldo de hoje ao saldo final, com cada componente da projeção.
+  await expect(page.getByRole('heading', { name: 'De onde vem a variação' })).toBeVisible();
+  await expect(page.locator('.ix-fall')).toContainText('Contas recorrentes');
   await page.getByRole('radio', { name: '60 dias' }).click();
   await expect.poll(() => calls.some((c) => c.url.includes('/projection?days=60'))).toBe(true);
 });
@@ -351,7 +357,9 @@ test('alerta mostra evidências e marcar como lido envia PATCH', async ({ page }
   const calls = await mockApi(page);
   await page.goto('/#/app/alertas');
   await expect(page.getByRole('heading', { name: 'Saldo previsto negativo' })).toBeVisible();
-  await expect(page.getByText('-R$ 1.248,94', { exact: true })).toBeVisible();
+  await expect(page.locator('.vx-evidence').getByText('-R$ 1.248,94', { exact: true })).toBeVisible();
+  await expect(page.locator('.vx-evidence')).toContainText('Queda prevista');
+  await expect(page.getByRole('heading', { name: 'Gastos atípicos' })).toBeVisible();
   await page.getByRole('button', { name: 'Marcar como lido' }).click();
   await expect(page.getByText('Alerta marcado como lido.')).toBeVisible();
   const patch = calls.find((c) => c.method === 'PATCH' && c.url.startsWith('/api/v1/alerts/'));
@@ -467,7 +475,7 @@ test('relatório da semana liga manchetes ao orçamento com fonte, data e IA', a
   await expect(food).toContainText('publicado em 26/11/2026, 10:20');
   await expect(page.getByRole('article', { name: 'Renda, emprego e impostos' }).locator('.nx-chip')).toContainText('recebidos no mês');
   await expect(page.getByRole('link', { name: 'Conversar sobre a semana' })).toHaveAttribute('href', /#\/app\/valyra-ai\?q=/);
-  await expect(page.getByText('news_theme_v3')).toBeVisible();
+  await expect(page.locator('.nx-foot').getByText('news_theme_v3')).toBeVisible();
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(fits).toBe(true);
 });

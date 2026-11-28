@@ -3,7 +3,7 @@ import type { FC, FormEvent } from 'react';
 import { ArrowUpRight, BellRing, Pencil, Radar, Repeat, Sparkles, TrendingUp } from 'lucide-react';
 import { api, describeError } from '../api/client';
 import type { AccountOut, AccountUpdate } from '../../lib/api/schema';
-import { centsToInput, formatCents, formatIsoDate, formatShortDate, parseReaisToCents } from '../money';
+import { centsToInput, formatCents, formatIsoDate, formatMonth, formatShortDate, parseReaisToCents, shiftMonth } from '../money';
 import { BudgetList, BudgetMeter, usedPercent } from '../Budget';
 import { CANDLE_PERIODS, CandleChart, HeroArt, Sparkline } from '../Market';
 import type { CandlePeriod } from '../Market';
@@ -16,6 +16,8 @@ import type { Notice } from '../ui';
 import { MODULES } from '../modules';
 import { useApi } from '../useApi';
 import { plural, t } from '../i18n';
+import { Delta } from '../Insights';
+import { elapsedDays, pctChange, share } from '../insights';
 
 /**
  * Destaque da Central: saldo realizado em evidência, a arte com a trajetória prevista e,
@@ -205,6 +207,51 @@ const BudgetPanel: FC<{ reloadKey: number }> = ({ reloadKey }) => {
   );
 };
 
+/**
+ * Pulso do mês na Central: onde o dinheiro está indo agora e como isso se compara ao mesmo
+ * ponto do mês anterior. Os totais vêm do resumo mensal da API; aqui só há comparação.
+ */
+const MonthPulse: FC = () => {
+  const summary = useApi((s) => api.getSummary({}, s), []);
+  const s = summary.state.data;
+  const prevMonth = s?.month ? shiftMonth(s.month, -1) : undefined;
+  const prev = useApi((sig) => (prevMonth ? api.getSummary({ month: prevMonth }, sig) : new Promise<never>(() => {})), [prevMonth]);
+  const p = prev.state.data;
+  // Resposta incompleta (API acordando) não pode derrubar a Central.
+  if (!s || !Array.isArray(s.categories) || !s.month) return <section className="app-card cx-panel"><header className="app-card__header"><h2>{t('Pulso do mês')}</h2></header><span className="app-muted">{summary.state.status === 'error' ? t('Resumo indisponível.') : t('Carregando…')}</span></section>;
+  const expenses = s.categories.filter((c) => c.category.kind === 'expense').sort((a, b) => a.total_cents - b.total_cents);
+  const prevMap = new Map((p?.categories ?? []).map((c) => [c.category.id, c.total_cents]));
+  const elapsed = Math.max(elapsedDays(s.month, s.today), 1);
+  const perDay = Math.round(Math.abs(s.expenses_cents) / elapsed);
+  const prevPerDay = p ? Math.round(Math.abs(p.expenses_cents) / elapsedDays(p.month, s.today)) : 0;
+  const savings = s.income_cents > 0 ? Math.round((s.net_cents * 100) / s.income_cents) : null;
+  return (
+    <section className="app-card cx-panel ix-pulse">
+      <header className="app-card__header"><h2>{t('Pulso do mês')}</h2><a className="app-link" href={ROUTES.summary}>{t('Abrir resumo')}<ArrowUpRight size={14} aria-hidden="true" /></a></header>
+      <dl className="ix-pulse__kpis">
+        <div><dt>{t('Gasto por dia')}</dt><dd>{formatCents(perDay)}</dd>{p && <Delta pct={pctChange(perDay, prevPerDay)} label={t('vs {month}', { month: formatMonth(p.month) })} />}</div>
+        <div><dt>{t('Taxa de poupança')}</dt><dd className={savings !== null && savings < 0 ? 'cx-neg' : undefined}>{savings === null ? '—' : `${savings}%`}</dd><span className="ix-pulse__hint">{t('do que entrou, sobrou')}</span></div>
+      </dl>
+      {expenses.length ? (
+        <ul className="ix-minibars">
+          {expenses.slice(0, 4).map((c) => {
+            const before = prevMap.get(c.category.id);
+            return (
+              <li key={c.category.id}>
+                <span>{t(c.category.name)}</span>
+                <span className="ix-minibars__track" aria-hidden="true"><i style={{ width: `${Math.max(share(c.total_cents, s.expenses_cents), 1)}%` }} /></span>
+                <b>{formatCents(Math.abs(c.total_cents))}</b>
+                {before !== undefined ? <Delta pct={pctChange(Math.abs(c.total_cents), Math.abs(before))} label={t('vs mês anterior')} /> : <small>{t('nova')}</small>}
+              </li>
+            );
+          })}
+        </ul>
+      ) : <Empty>{t('Sem saídas neste mês ainda.')}</Empty>}
+    </section>
+  );
+};
+
+
 // Getters: lidos na renderização, já no idioma do seletor PT/EN.
 const STATUS_LABEL = {
   get processing() { return t('Processando'); },
@@ -280,6 +327,7 @@ export const Overview: FC = () => {
       {account ? <CandlesCard account={account} reloadKey={heroKey} /> : <div className="cx-placeholder cx-placeholder--candles cx-span-8" aria-hidden="true" />}
       <SignalRadar />
       <BudgetPanel reloadKey={heroKey} />
+      <MonthPulse />
       <NoticeBar notice={notice} onClose={() => setNotice(null)} />
       <Card title={t('Contas')} className="cx-order-accounts">
         <Async state={accounts.state} onRetry={accounts.reload}>

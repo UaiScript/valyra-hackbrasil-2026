@@ -19,13 +19,18 @@ export function usedPercent(spent: number, limit: number): number {
   return Math.floor((spent * 100) / limit);
 }
 
-/** Barra de consumo do limite; acima de 100% a faixa excedente aparece em vermelho. */
-export const BudgetMeter: FC<{ spent: number; limit: number; status: BudgetOut['status'] }> = ({ spent, limit, status }) => {
+/**
+ * Barra de consumo do limite; acima de 100% a faixa excedente aparece em vermelho.
+ * `pace` (0–100) marca quanto do mês já passou: barra à frente da marca = gastando mais
+ * rápido do que o calendário.
+ */
+export const BudgetMeter: FC<{ spent: number; limit: number; status: BudgetOut['status']; pace?: number }> = ({ spent, limit, status, pace }) => {
   const pct = usedPercent(spent, limit);
   return (
-    <div className={`cx-meter cx-meter--${status}`} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(pct, 100)} aria-label={t('{pct}% do limite usado', { pct })}>
+    <div className={`cx-meter cx-meter--${status}`} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(pct, 100)} aria-label={pace !== undefined ? t('{pct}% do limite usado, {pace}% do mês passou', { pct, pace }) : t('{pct}% do limite usado', { pct })}>
       <span style={{ width: `${Math.min(Math.max(pct, 1), 100)}%` }} />
       <i className="cx-meter__tick" style={{ left: '80%' }} aria-hidden="true" />
+      {pace !== undefined && <i className="cx-meter__pace" style={{ left: `${Math.min(pace, 100)}%` }} aria-hidden="true" />}
     </div>
   );
 };
