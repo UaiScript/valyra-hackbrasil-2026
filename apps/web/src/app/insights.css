@@ -308,7 +308,7 @@
   .ix-stat dd { font-size: 1.1rem; }
   .ix-fall li { grid-template-columns: minmax(0, 1fr) auto; }
   .ix-fall__track { grid-column: 1 / -1; grid-row: 2; }
-  .ix-minibars li { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .ix-minibars li, .ix-pulse .ix-minibars li { grid-template-columns: minmax(0, 1fr) auto auto; }
   .ix-minibars__track { grid-column: 1 / -1; grid-row: 2; }
   .ix-anoms li { grid-template-columns: auto minmax(0, 1fr) auto; }
   .ix-anoms__score { display: none; }

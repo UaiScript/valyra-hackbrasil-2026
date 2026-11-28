@@ -5,7 +5,7 @@ import { api } from '../api/client';
 import { askHref } from '../api/ai';
 import type { CategoryTotalOut, SummaryOut, TransactionOut } from '../../lib/api/schema';
 import { BudgetList } from '../Budget';
-import { formatCents, formatIsoDate, formatMonth, shiftMonth } from '../money';
+import { formatCents, formatIsoDate, formatMonth, intlLocale, shiftMonth } from '../money';
 import { ROUTES } from '../router';
 import { Amount, TransactionFlags } from '../TransactionRow';
 import { Async, Card, Empty } from '../ui';
@@ -16,6 +16,7 @@ import {
   topMerchants,
 } from '../insights';
 import { useMonthHistory, useMonthTransactions } from '../insightsData';
+import { plural, t as tr } from '../i18n';
 import type { TxSet } from '../insightsData';
 
 /** Barras simples por categoria; a Central e outras telas reaproveitam. */
@@ -26,12 +27,12 @@ export const CategoryBars: FC<{ items: CategoryTotalOut[]; total: number; tone: 
       return (
         <li key={c.category.id}>
           <div className="vx-bars__row">
-            <span className="vx-bars__name">{c.category.name}</span>
-            <span className="vx-bars__count">{c.count === 1 ? '1 lançamento' : `${c.count} lançamentos`}</span>
+            <span className="vx-bars__name">{tr(c.category.name)}</span>
+            <span className="vx-bars__count">{plural(c.count, '{n} lançamento', '{n} lançamentos')}</span>
             <strong className="vx-bars__value">{formatCents(c.total_cents)}</strong>
           </div>
           <div className="vx-bars__track" aria-hidden="true"><span style={{ width: `${Math.max(pct, 1)}%` }} /></div>
-          <span className="vx-bars__pct">{pct}% do total</span>
+          <span className="vx-bars__pct">{tr('{pct}% do total', { pct })}</span>
         </li>
       );
     })}
@@ -44,19 +45,19 @@ export const MonthTotals: FC<{ s: SummaryOut; prev?: SummaryOut }> = ({ s, prev 
   return (
     <dl className="vx-totals">
       <div>
-        <dt>Entradas</dt>
+        <dt>{tr('Entradas')}</dt>
         <dd className={s.income_cents > 0 ? 'vx-totals__in' : undefined}>{formatCents(s.income_cents)}</dd>
         {prev && <Delta pct={pctChange(s.income_cents, prev.income_cents)} upIsGood />}
       </div>
       <div>
-        <dt>Saídas</dt>
+        <dt>{tr('Saídas')}</dt>
         <dd>{formatCents(s.expenses_cents)}</dd>
         {prev && <Delta pct={pctChange(Math.abs(s.expenses_cents), Math.abs(prev.expenses_cents))} />}
       </div>
       <div className="vx-totals__net">
-        <dt>Resultado do mês</dt>
+        <dt>{tr('Resultado do mês')}</dt>
         <dd className={s.net_cents < 0 ? 'vx-totals__neg' : s.net_cents > 0 ? 'vx-totals__in' : undefined}>{formatCents(s.net_cents)}</dd>
-        {savings !== null && <span className="vx-totals__hint">{savings >= 0 ? `Sobrou ${savings}% do que entrou` : `Gastou ${-savings}% além do que entrou`}</span>}
+        {savings !== null && <span className="vx-totals__hint">{savings >= 0 ? tr('Sobrou {pct}% do que entrou', { pct: savings }) : tr('Gastou {pct}% além do que entrou', { pct: -savings })}</span>}
       </div>
     </dl>
   );
@@ -79,17 +80,17 @@ const CategoryBreakdown: FC<{ items: CategoryTotalOut[]; total: number; tone: 'o
         return (
           <li key={c.category.id} className={isOpen ? 'ix-cat ix-cat--open' : 'ix-cat'}>
             <button type="button" className="ix-cat__head" aria-expanded={isOpen} onClick={() => toggle(c.category.id)}>
-              <span className="ix-cat__name">{c.category.name}</span>
-              <span className="ix-cat__meta">{c.count === 1 ? '1 lançamento' : `${c.count} lançamentos`} · ticket médio {formatCents(avg)}</span>
+              <span className="ix-cat__name">{tr(c.category.name)}</span>
+              <span className="ix-cat__meta">{plural(c.count, '{n} lançamento', '{n} lançamentos')} · {tr('ticket médio {value}', { value: formatCents(avg) })}</span>
               <strong className="ix-cat__value">{formatCents(c.total_cents)}</strong>
               <ChevronDown size={16} className="ix-cat__chev" aria-hidden="true" />
             </button>
             <div className="ix-cat__bar" aria-hidden="true"><span style={{ width: `${Math.max(pct, 1)}%` }} /></div>
             <div className="ix-cat__foot">
-              <span>{pct}% do total</span>
+              <span>{tr('{pct}% do total', { pct })}</span>
               {prev && (before === undefined
-                ? <span className="ix-delta ix-delta--neutral">nova no mês</span>
-                : <Delta pct={pctChange(Math.abs(c.total_cents), Math.abs(before))} upIsGood={tone === 'in'} label={`vs ${formatCents(Math.abs(before))}`} />)}
+                ? <span className="ix-delta ix-delta--neutral">{tr('nova no mês')}</span>
+                : <Delta pct={pctChange(Math.abs(c.total_cents), Math.abs(before))} upIsGood={tone === 'in'} label={tr('vs {month}', { month: formatCents(Math.abs(before)) })} />)}
             </div>
             {isOpen && <CategoryTxList items={(txs ?? []).filter((t) => t.category.id === c.category.id)} />}
           </li>
@@ -102,7 +103,7 @@ const CategoryBreakdown: FC<{ items: CategoryTotalOut[]; total: number; tone: 'o
 /** Lista das maiores saídas do mês, com os selos da API. */
 const TopExpenses: FC<{ items: TransactionOut[] }> = ({ items }) => {
   const top = items.filter((t) => t.amount_cents < 0).sort((a, b) => a.amount_cents - b.amount_cents).slice(0, 8);
-  if (!top.length) return <Empty>Nenhuma saída no mês.</Empty>;
+  if (!top.length) return <Empty>{tr('Nenhuma saída no mês.')}</Empty>;
   return (
     <ol className="ix-rank">
       {top.map((t, i) => (
@@ -110,7 +111,7 @@ const TopExpenses: FC<{ items: TransactionOut[] }> = ({ items }) => {
           <span className="ix-rank__pos">{i + 1}</span>
           <span className="ix-rank__body">
             <span className="ix-rank__title">{t.description}<TransactionFlags t={t} /></span>
-            <small>{formatIsoDate(t.date)} · {t.category.name}</small>
+            <small>{formatIsoDate(t.date)} · {tr(t.category.name)}</small>
           </span>
           <Amount cents={t.amount_cents} />
         </li>
@@ -123,8 +124,8 @@ const MonthBudgets: FC<{ month: string }> = ({ month }) => {
   const budgets = useApi((sig) => api.getBudgets({ month }, sig), [month]);
   const items = budgets.state.data?.items ?? [];
   return (
-    <Card title="Orçamento do mês" action={<a className="app-link" href={ROUTES.budgets}>Gerenciar</a>}>
-      {items.length ? <BudgetList items={items} /> : <Empty>Sem limites definidos. <a className="app-link" href={ROUTES.budgets}>Definir tetos</a>.</Empty>}
+    <Card title={tr('Orçamento do mês')} action={<a className="app-link" href={ROUTES.budgets}>{tr('Gerenciar')}</a>}>
+      {items.length ? <BudgetList items={items} /> : <Empty>{tr('Sem limites definidos.')} <a className="app-link" href={ROUTES.budgets}>{tr('Definir tetos')}</a>.</Empty>}
     </Card>
   );
 };
@@ -140,13 +141,13 @@ const MonthStats: FC<{ s: SummaryOut; txs?: TxSet }> = ({ s, txs }) => {
   const conc = hhi(expenseParts);
   const top3 = [...expenseParts].sort((a, b) => a - b).slice(0, 3);
   return (
-    <StatGrid label="Indicadores do mês" cols={6} items={[
-      { label: 'Lançamentos', value: txs ? items.length : '—', hint: `${outs.length} saídas · ${items.length - outs.length} entradas` },
-      { label: 'Gasto médio por dia', value: formatCents(perDay), hint: `${elapsed} ${elapsed === 1 ? 'dia' : 'dias'} considerados` },
-      { label: 'Ticket médio', value: txs ? formatCents(meanCents(outs)) : '—', hint: txs ? `mediana ${formatCents(medianCents(outs))}` : 'por saída' },
-      { label: 'Maior saída', value: biggest ? formatCents(-biggest.amount_cents) : '—', hint: biggest ? biggest.description : 'sem saídas', tone: 'warn' },
-      { label: 'Top 3 categorias', value: `${share(top3.reduce((a, b) => a + b, 0), s.expenses_cents)}%`, hint: 'das saídas do mês' },
-      { label: 'Concentração', value: conc.toLocaleString('pt-BR'), hint: `índice HHI · ${hhiLabel(conc)}` },
+    <StatGrid label={tr('Indicadores do mês')} cols={6} items={[
+      { label: tr('Lançamentos'), value: txs ? items.length : '—', hint: tr('{out} saídas · {in} entradas', { out: outs.length, in: items.length - outs.length }) },
+      { label: tr('Gasto médio por dia'), value: formatCents(perDay), hint: plural(elapsed, '{n} dia considerado', '{n} dias considerados') },
+      { label: tr('Ticket médio'), value: txs ? formatCents(meanCents(outs)) : '—', hint: txs ? tr('mediana {value}', { value: formatCents(medianCents(outs)) }) : tr('por saída') },
+      { label: tr('Maior saída'), value: biggest ? formatCents(-biggest.amount_cents) : '—', hint: biggest ? biggest.description : tr('sem saídas'), tone: 'warn' },
+      { label: tr('Top 3 categorias'), value: `${share(top3.reduce((a, b) => a + b, 0), s.expenses_cents)}%`, hint: tr('das saídas do mês') },
+      { label: tr('Concentração'), value: conc.toLocaleString(intlLocale()), hint: tr('índice HHI · {label}', { label: tr(hhiLabel(conc)) }) },
     ]} />
   );
 };
@@ -179,82 +180,82 @@ const MonthBody: FC<{ s: SummaryOut; accountId: string }> = ({ s, accountId }) =
       <MonthStats s={s} txs={txs.state.data} />
 
       <div className="app-grid app-grid--wide-left">
-        <Card title="Para onde foi o dinheiro" action={<span className="app-muted ix-hint">Toque numa categoria para ver os lançamentos</span>}>
-          {expenses.length ? <CategoryBreakdown items={expenses} total={s.expenses_cents} tone="out" prev={p} txs={items} /> : <Empty>Nenhuma saída no mês.</Empty>}
+        <Card title={tr('Para onde foi o dinheiro')} action={<span className="app-muted ix-hint">{tr('Toque numa categoria para ver os lançamentos')}</span>}>
+          {expenses.length ? <CategoryBreakdown items={expenses} total={s.expenses_cents} tone="out" prev={p} txs={items} /> : <Empty>{tr('Nenhuma saída no mês.')}</Empty>}
         </Card>
         <div className="app-stack app-stack--loose">
-          <Card title="Maiores despesas do mês">
-            {items ? <TopExpenses items={items} /> : <p className="app-muted">Carregando lançamentos…</p>}
+          <Card title={tr('Maiores despesas do mês')}>
+            {items ? <TopExpenses items={items} /> : <p className="app-muted">{tr('Carregando lançamentos…')}</p>}
           </Card>
-          <Card title="Fixas x variáveis">
-            <p className="app-muted ix-sub">Fixas são as contas que a Valyra reconheceu como recorrentes (repetem todo mês com valor parecido).</p>
-            {items ? <SplitBar parts={[{ label: 'Fixas (recorrentes)', value: split.fixed, tone: 'royal' }, { label: 'Variáveis', value: split.variable, tone: 'cyan' }]} /> : <p className="app-muted">Carregando…</p>}
+          <Card title={tr('Fixas x variáveis')}>
+            <p className="app-muted ix-sub">{tr('Fixas são as contas que a Valyra reconheceu como recorrentes (repetem todo mês com valor parecido).')}</p>
+            {items ? <SplitBar parts={[{ label: tr('Fixas (recorrentes)'), value: split.fixed, tone: 'royal' }, { label: tr('Variáveis'), value: split.variable, tone: 'cyan' }]} /> : <p className="app-muted">{tr('Carregando…')}</p>}
           </Card>
         </div>
       </div>
 
       <div className="app-grid app-grid--even">
-        <Card title={isCurrent ? 'Ritmo de gasto: este mês x anterior' : 'Gasto acumulado no mês'}>
+        <Card title={isCurrent ? tr('Ritmo de gasto: este mês x anterior') : tr('Gasto acumulado no mês')}>
           {items && prevTxs.state.data ? (
             <>
               <p className="ix-lead">
                 {isCurrent && sameDayPrev > 0 && paceDelta !== null
-                  ? <>Até o dia {elapsed}, você gastou <b>{formatCents(nowSpent)}</b>, {paceDelta === 0 ? 'o mesmo que' : paceDelta > 0 ? <b className="ix-neg">{paceDelta}% a mais que</b> : <b className="ix-pos">{-paceDelta}% a menos que</b>} no mesmo ponto de {formatMonth(prevMonth)}.</>
-                  : <>Total de saídas no mês: <b>{formatCents(nowSpent)}</b>{previous.length ? <>; {formatMonth(prevMonth)} fechou em {formatCents(previous[previous.length - 1])}.</> : '.'}</>}
+                  ? <>{tr('Até o dia {n}, você gastou', { n: elapsed })} <b>{formatCents(nowSpent)}</b>, {paceDelta === 0 ? tr('o mesmo que') : paceDelta > 0 ? <b className="ix-neg">{tr('{pct}% a mais que', { pct: paceDelta })}</b> : <b className="ix-pos">{tr('{pct}% a menos que', { pct: -paceDelta })}</b>} {tr('no mesmo ponto de {month}.', { month: formatMonth(prevMonth) })}</>
+                  : <>{tr('Total de saídas no mês:')} <b>{formatCents(nowSpent)}</b>{previous.length ? <>; {tr('{month} fechou em {value}.', { month: formatMonth(prevMonth), value: formatCents(previous[previous.length - 1]) })}</> : '.'}</>}
               </p>
               <PaceChart current={current} previous={previous} days={daysInMonth(s.month)} currentLabel={formatMonth(s.month)} previousLabel={formatMonth(prevMonth)} />
             </>
-          ) : <p className="app-muted">Carregando lançamentos…</p>}
+          ) : <p className="app-muted">{tr('Carregando lançamentos…')}</p>}
         </Card>
-        <Card title="Histórico mensal">
+        <Card title={tr('Histórico mensal')}>
           {rows.length > 1 ? (
             <>
               <p className="ix-lead">
-                {avgNet !== null && <>Resultado médio dos meses anteriores: <b className={avgNet < 0 ? 'ix-neg' : 'ix-pos'}>{formatCents(avgNet)}</b>. </>}
-                {formatMonth(s.month)}: <b className={s.net_cents < 0 ? 'ix-neg' : 'ix-pos'}>{formatCents(s.net_cents)}</b>{isCurrent ? ' até hoje' : ''}.
+                {avgNet !== null && <>{tr('Resultado médio dos meses anteriores:')} <b className={avgNet < 0 ? 'ix-neg' : 'ix-pos'}>{formatCents(avgNet)}</b>. </>}
+                {formatMonth(s.month)}: <b className={s.net_cents < 0 ? 'ix-neg' : 'ix-pos'}>{formatCents(s.net_cents)}</b>{isCurrent ? ` ${tr('até hoje')}` : ''}.
               </p>
               <MonthBars rows={rows} current={s.month} />
             </>
-          ) : <p className="app-muted">{history.state.status === 'loading' ? 'Carregando histórico…' : 'Ainda não há meses anteriores para comparar.'}</p>}
+          ) : <p className="app-muted">{history.state.status === 'loading' ? tr('Carregando histórico…') : tr('Ainda não há meses anteriores para comparar.')}</p>}
         </Card>
       </div>
 
       <div className="app-grid app-grid--wide-left">
         <div className="app-stack app-stack--loose">
-          <Card title="De onde veio">
-            {income.length ? <CategoryBreakdown items={income} total={s.income_cents} tone="in" prev={p} txs={items} /> : <Empty>Nenhuma entrada no mês.</Empty>}
+          <Card title={tr('De onde veio')}>
+            {income.length ? <CategoryBreakdown items={income} total={s.income_cents} tone="in" prev={p} txs={items} /> : <Empty>{tr('Nenhuma entrada no mês.')}</Empty>}
           </Card>
-          <Card title="Onde o dinheiro mais saiu" action={<span className="app-muted ix-hint">por estabelecimento</span>}>
+          <Card title={tr('Onde o dinheiro mais saiu')} action={<span className="app-muted ix-hint">{tr('por estabelecimento')}</span>}>
             {merchants.length ? (
               <ul className="ix-merchants">
                 {merchants.map((m) => (
                   <li key={m.key}>
                     <span className="ix-merchants__name">{m.label}</span>
-                    <small>{m.count}× · média {formatCents(Math.round(m.total / m.count))}</small>
+                    <small>{m.count}× · {tr('média {value}', { value: formatCents(Math.round(m.total / m.count)) })}</small>
                     <b>{formatCents(-m.total)}</b>
                   </li>
                 ))}
               </ul>
-            ) : <p className="app-muted">{items ? 'Nenhuma saída no mês.' : 'Carregando…'}</p>}
+            ) : <p className="app-muted">{items ? tr('Nenhuma saída no mês.') : tr('Carregando…')}</p>}
           </Card>
         </div>
         <MonthBudgets month={s.month} />
       </div>
 
-      <TechDetails title="Como estes números são calculados">
+      <TechDetails title={tr('Como estes números são calculados')}>
         <dl className="ix-formulas">
-          <Formula term="Resultado do mês" expr="entradas − saídas realizadas no mês">Só o que já aconteceu; nada aqui é previsão.</Formula>
-          <Formula term="Taxa de poupança" expr="resultado ÷ entradas × 100">Quanto da renda sobrou. Abaixo de zero, o mês gastou mais do que entrou.</Formula>
-          <Formula term="Gasto médio por dia" expr="saídas ÷ dias vividos do mês">No mês corrente conta até hoje; em meses passados, o mês inteiro.</Formula>
-          <Formula term="Ticket médio e mediana" expr="média e valor do meio das saídas">A mediana resiste a uma compra grande isolada; se ela for bem menor que a média, poucas compras puxam o total.</Formula>
-          <Formula term="Variação" expr="(mês − mês anterior) ÷ |mês anterior| × 100">Em gastos, ▲ é ruim; em entradas, ▲ é bom. “Sem base” quando o mês anterior não teve valor.</Formula>
-          <Formula term="Concentração (HHI)" expr="Σ (participação % de cada categoria)²">De 0 a 10.000: abaixo de 1.500 o gasto é distribuído; acima de 2.500, concentrado em poucas categorias.</Formula>
-          <Formula term="Ritmo" expr="gasto acumulado até o dia N x mesmo dia N do mês anterior">Compara o mesmo ponto do calendário, não o mês inteiro.</Formula>
-          <Formula term="Fixas x variáveis" expr="recorrência detectada pela API (≥ 3 meses, intervalo de 25 a 35 dias)">A mesma regra da projeção de caixa (ADR-0010).</Formula>
+          <Formula term={tr('Resultado do mês')} expr={tr('entradas − saídas realizadas no mês')}>{tr('Só o que já aconteceu; nada aqui é previsão.')}</Formula>
+          <Formula term={tr('Taxa de poupança')} expr={tr('resultado ÷ entradas × 100')}>{tr('Quanto da renda sobrou. Abaixo de zero, o mês gastou mais do que entrou.')}</Formula>
+          <Formula term={tr('Gasto médio por dia')} expr={tr('saídas ÷ dias vividos do mês')}>{tr('No mês corrente conta até hoje; em meses passados, o mês inteiro.')}</Formula>
+          <Formula term={tr('Ticket médio e mediana')} expr={tr('média e valor do meio das saídas')}>{tr('A mediana resiste a uma compra grande isolada; se ela for bem menor que a média, poucas compras puxam o total.')}</Formula>
+          <Formula term={tr('Variação')} expr={tr('(mês − mês anterior) ÷ |mês anterior| × 100')}>{tr('Em gastos, ▲ é ruim; em entradas, ▲ é bom. “Sem base” quando o mês anterior não teve valor.')}</Formula>
+          <Formula term={tr('Concentração (HHI)')} expr={tr('Σ (participação % de cada categoria)²')}>{tr('De 0 a 10.000: abaixo de 1.500 o gasto é distribuído; acima de 2.500, concentrado em poucas categorias.')}</Formula>
+          <Formula term={tr('Ritmo')} expr={tr('gasto acumulado até o dia N x mesmo dia N do mês anterior')}>{tr('Compara o mesmo ponto do calendário, não o mês inteiro.')}</Formula>
+          <Formula term={tr('Fixas x variáveis')} expr={tr('recorrência detectada pela API (≥ 3 meses, intervalo de 25 a 35 dias)')}>{tr('A mesma regra da projeção de caixa (ADR-0010).')}</Formula>
         </dl>
         <p className="ix-note">
-          Fonte: resumo mensal e lista de transações da API, em centavos inteiros. {txs.state.data?.truncated && `Estatísticas sobre os primeiros ${txs.state.data.items.length} de ${txs.state.data.total} lançamentos. `}
-          <a className="cx-why" href={askHref(`Explique meu resumo de ${formatMonth(s.month)}: o que mais pesou e como ficou contra o mês anterior?`)}><Sparkles size={11} aria-hidden="true" />Pedir explicação à Valyra AI</a>
+          {tr('Fonte: resumo mensal e lista de transações da API, em centavos inteiros.')} {txs.state.data?.truncated && `${tr('Estatísticas sobre os primeiros {n} de {total} lançamentos.', { n: txs.state.data.items.length, total: txs.state.data.total })} `}
+          <a className="cx-why" href={askHref(tr('Explique meu resumo de {month}: o que mais pesou e como ficou contra o mês anterior?', { month: formatMonth(s.month) }))}><Sparkles size={11} aria-hidden="true" />{tr('Pedir explicação à Valyra AI')}</a>
         </p>
       </TechDetails>
     </>
@@ -279,13 +280,13 @@ export const Summary: FC = () => {
     <div className="app-stack app-stack--loose">
       <div className="vx-toolbar">
         <div className="vx-month" aria-live="polite">
-          <button type="button" className="vx-icon-btn" aria-label="Mês anterior" disabled={!current} onClick={() => current && setMonth(shiftMonth(current, -1))}><ChevronLeft size={18} /></button>
-          <h2 className="vx-month__name">{current ? formatMonth(current) : 'Carregando…'}</h2>
-          <button type="button" className="vx-icon-btn" aria-label="Próximo mês" disabled={!canNext} onClick={() => current && setMonth(shiftMonth(current, 1))}><ChevronRight size={18} /></button>
+          <button type="button" className="vx-icon-btn" aria-label={tr('Mês anterior')} disabled={!current} onClick={() => current && setMonth(shiftMonth(current, -1))}><ChevronLeft size={18} /></button>
+          <h2 className="vx-month__name">{current ? formatMonth(current) : tr('Carregando…')}</h2>
+          <button type="button" className="vx-icon-btn" aria-label={tr('Próximo mês')} disabled={!canNext} onClick={() => current && setMonth(shiftMonth(current, 1))}><ChevronRight size={18} /></button>
         </div>
-        <label className="vx-select">Conta
+        <label className="vx-select">{tr('Conta')}
           <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-            <option value="">Todas as contas</option>
+            <option value="">{tr('Todas as contas')}</option>
             {accounts.state.data?.items.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </label>
@@ -296,14 +297,14 @@ export const Summary: FC = () => {
           <>
             <div className="vx-hero">
               <div className="vx-hero__lead">
-                <span className="vx-hero__label">Saldo realizado hoje, {formatIsoDate(s.today)}</span>
+                <span className="vx-hero__label">{tr('Saldo realizado hoje, {date}', { date: formatIsoDate(s.today) })}</span>
                 {s.realized_balance_cents === null
-                  ? <strong className="vx-figure vx-figure--muted">Indisponível</strong>
+                  ? <strong className="vx-figure vx-figure--muted">{tr('Indisponível')}</strong>
                   : <strong className="vx-figure">{formatCents(s.realized_balance_cents)}</strong>}
                 <span className="app-muted">
                   {s.realized_balance_cents === null
-                    ? 'O saldo de referência de alguma conta é posterior a hoje.'
-                    : 'Saldo de referência mais o que entrou e saiu depois dele, até hoje.'}
+                    ? tr('O saldo de referência de alguma conta é posterior a hoje.')
+                    : tr('Saldo de referência mais o que entrou e saiu depois dele, até hoje.')}
                 </span>
               </div>
               <MonthTotals s={s} prev={p} />
@@ -312,11 +313,11 @@ export const Summary: FC = () => {
             {s.categories.length === 0 ? (
               <div className="vx-empty">
                 <Inbox size={28} aria-hidden="true" />
-                <h2>Sem movimentações em {formatMonth(s.month)}</h2>
-                <p>Os lançamentos aparecem aqui conforme são importados.</p>
+                <h2>{tr('Sem movimentações em {month}', { month: formatMonth(s.month) })}</h2>
+                <p>{tr('Os lançamentos aparecem aqui conforme são importados.')}</p>
                 <div className="vx-empty__actions">
-                  <button type="button" className="button button--primary button--sm" onClick={() => setMonth(shiftMonth(s.month, -1))}>Ver {formatMonth(shiftMonth(s.month, -1))}</button>
-                  <a className="button button--ghost button--sm" href={ROUTES.import}>Importar CSV</a>
+                  <button type="button" className="button button--primary button--sm" onClick={() => setMonth(shiftMonth(s.month, -1))}>{tr('Ver {month}', { month: formatMonth(shiftMonth(s.month, -1)) })}</button>
+                  <a className="button button--ghost button--sm" href={ROUTES.import}>{tr('Importar CSV')}</a>
                 </div>
               </div>
             ) : <MonthBody key={`${s.month}-${accountId}`} s={s} accountId={accountId} />}

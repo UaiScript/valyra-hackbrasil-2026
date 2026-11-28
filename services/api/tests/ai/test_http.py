@@ -244,6 +244,8 @@ def test_contexto_sem_evidencias_retorna_insuficiencia_sem_provedor(stack):
         {"as_of": "2020-01-01T00:00:00Z"},
         {"evidence_ids": []},
         {"model": "outro"},
+        {"language": "es"},
+        {"language": None},
     ],
 )
 def test_corpo_invalido_nao_busca_contexto_nem_chama_llm(stack, changes):
@@ -311,7 +313,8 @@ def test_openapi_expoe_contrato_publico_e_envelope_real(app):
     operation = spec["paths"][URL]["post"]
     assert operation["operationId"] == "ai_explain"
     schemas = spec["components"]["schemas"]
-    assert set(schemas["ExplainRequest"]["properties"]) == {"question", "account_id"}
+    assert set(schemas["ExplainRequest"]["properties"]) == {"question", "account_id", "language"}
+    assert schemas["ExplainRequest"]["required"] == ["question", "account_id"]
     assert schemas["ExplainRequest"]["additionalProperties"] is False
     assert set(schemas["ExplainResponse"]["properties"]) == {
         "answer",

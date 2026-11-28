@@ -1,0 +1,77 @@
+/* Seletor PT/EN do cabeçalho: mesma linguagem de vidro do cockpit (cockpit.css). */
+.cx-lang {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--cx-glass-line);
+  border-radius: 999px;
+  background: var(--cx-glass);
+  color: var(--cx-muted);
+}
+.cx-lang__icon { color: var(--cx-cyan); }
+.cx-lang__track {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 34px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.04);
+}
+/* O destaque desliza para a opção ativa, em vez de piscar entre duas cores. */
+.cx-lang__thumb {
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc(50% - 3px);
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--cx-blue), var(--cx-royal));
+  box-shadow: 0 6px 18px rgb(47 134 255 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.25);
+  transition: transform 320ms var(--cx-ease);
+}
+.cx-lang[data-lang='en'] .cx-lang__thumb { transform: translateX(100%); }
+.cx-lang__option {
+  position: relative;
+  z-index: 1;
+  min-width: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cx-muted);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: color 200ms var(--cx-ease);
+}
+.cx-lang__option:hover { color: var(--cx-text); }
+.cx-lang__option[aria-pressed='true'] { color: #fff; cursor: default; }
+.cx-lang__option:focus-visible { outline: 2px solid var(--cx-cyan); outline-offset: 1px; }
+
+@media (max-width: 560px) {
+  /* Com o seletor, os controles não cabem ao lado do título no celular: o título desce para
+     uma linha própria e os botões ficam juntos na linha de cima. */
+  .app-shell.cx .cx-header { flex-wrap: wrap; row-gap: 10px; }
+  .cx .cx-header .cx-header__title { order: 99; flex: 1 0 100%; }
+  .cx-lang { padding-left: 4px; }
+  .cx-lang__icon { display: none; }
+  .cx-lang__option { min-width: 34px; padding: 0 7px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cx-lang__thumb, .cx-lang__option { transition: none; }
+}
+
+/* Telas de 320 px: aperta os espaços para o perfil não cair para outra linha.
+   (.app-shell.cx dá precedência sobre o gap do cockpit.css, carregado depois.) */
+@media (max-width: 380px) {
+  .app-shell.cx .cx-header { column-gap: 6px; }
+  .cx-lang { padding: 3px; }
+  .cx-lang__option { min-width: 30px; padding: 0 5px; }
+  .cx .cx-header .cx-icon-link, .cx .cx-header .cx-command { width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .cx-profile-menu__button { height: 40px; padding-right: 4px; }
+  .cx-profile-menu__button > svg { display: none; }
+}

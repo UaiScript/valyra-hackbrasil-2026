@@ -912,6 +912,15 @@
             "title": "Account Id",
             "type": "string"
           },
+          "language": {
+            "default": "pt",
+            "enum": [
+              "pt",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
           "question": {
             "maxLength": 2000,
             "minLength": 1,

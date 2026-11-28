@@ -2,16 +2,17 @@ import type { FC, ReactNode } from 'react';
 import { AlertTriangle, Inbox, Loader2 } from 'lucide-react';
 import { describeError } from './api/client';
 import type { ApiState } from './useApi';
+import { t } from './i18n';
 
-export const Loading: FC<{ label?: string }> = ({ label = 'Carregando…' }) => (
-  <p className="app-state" role="status"><Loader2 className="app-spin" size={18} aria-hidden="true" />{label}</p>
+export const Loading: FC<{ label?: string }> = ({ label }) => (
+  <p className="app-state" role="status"><Loader2 className="app-spin" size={18} aria-hidden="true" />{label ?? t('Carregando…')}</p>
 );
 
 export const ErrorState: FC<{ error: unknown; onRetry?: () => void }> = ({ error, onRetry }) => (
   <div className="app-state app-state--error" role="alert">
     <AlertTriangle size={18} aria-hidden="true" />
     <span>{describeError(error)}</span>
-    {onRetry && <button type="button" className="button button--outline button--sm" onClick={onRetry}>Tentar de novo</button>}
+    {onRetry && <button type="button" className="button button--outline button--sm" onClick={onRetry}>{t('Tentar de novo')}</button>}
   </div>
 );
 
@@ -37,7 +38,7 @@ export const NoticeBar: FC<{ notice: Notice; onClose: () => void }> = ({ notice,
   notice ? (
     <div className={`app-notice app-notice--${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
       <span>{notice.text}</span>
-      <button type="button" className="button button--ghost button--sm" onClick={onClose} aria-label="Fechar aviso">×</button>
+      <button type="button" className="button button--ghost button--sm" onClick={onClose} aria-label={t('Fechar aviso')}>×</button>
     </div>
   ) : null;
 

@@ -4,6 +4,7 @@ import { ChevronDown, FlaskConical } from 'lucide-react';
 import type { TransactionOut } from '../lib/api/schema';
 import { formatCents, formatMonth, formatShortDate } from './money';
 import { meanCents, medianCents, stdevCents } from './insights';
+import { t } from './i18n';
 import { Amount, TransactionFlags } from './TransactionRow';
 import './insights.css';
 
@@ -19,8 +20,8 @@ export type Tone = 'good' | 'bad' | 'neutral' | 'warn';
  * Variação contra uma base, com seta e cor pelo significado: em gasto, subir é ruim
  * (`upIsGood=false`); em entrada e resultado, subir é bom.
  */
-export const Delta: FC<{ pct: number | null; upIsGood?: boolean; label?: string }> = ({ pct, upIsGood = false, label = 'vs mês anterior' }) => {
-  if (pct === null) return <span className="ix-delta ix-delta--neutral">sem base · {label}</span>;
+export const Delta: FC<{ pct: number | null; upIsGood?: boolean; label?: string }> = ({ pct, upIsGood = false, label = t('vs mês anterior') }) => {
+  if (pct === null) return <span className="ix-delta ix-delta--neutral">{t('sem base')} · {label}</span>;
   const tone: Tone = pct === 0 ? 'neutral' : (pct > 0) === upIsGood ? 'good' : 'bad';
   const arrow = pct > 0 ? '▲' : pct < 0 ? '▼' : '■';
   return <span className={`ix-delta ix-delta--${tone}`} title={label}>{arrow} {Math.abs(pct)}% <small>{label}</small></span>;
@@ -42,11 +43,11 @@ export const StatGrid: FC<{ items: Stat[]; label: string; cols?: 3 | 4 | 6 }> = 
 );
 
 /** Bloco expansível com números, fórmulas e limitações: a parte técnica de cada tela. */
-export const TechDetails: FC<{ title?: string; children: ReactNode; open?: boolean }> = ({ title = 'Metodologia e números', children, open }) => (
+export const TechDetails: FC<{ title?: string; children: ReactNode; open?: boolean }> = ({ title = t('Metodologia e números'), children, open }) => (
   <details className="ix-tech" open={open}>
     <summary>
       <FlaskConical size={14} aria-hidden="true" />
-      <span>Camada técnica</span>
+      <span>{t('Camada técnica')}</span>
       <b>{title}</b>
       <ChevronDown size={16} className="ix-tech__chev" aria-hidden="true" />
     </summary>
@@ -101,7 +102,7 @@ export const PaceChart: FC<{ current: number[]; previous: number[]; days: number
   const ticks = [1, Math.ceil(days / 2), days];
   return (
     <figure className="ix-pace">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Gasto acumulado: ${currentLabel} soma ${formatCents(current[lastIdx] ?? 0)} até o dia ${current.length}; ${previousLabel} somava ${formatCents(previous[lastIdx] ?? 0)} no mesmo dia e fechou em ${formatCents(previous[previous.length - 1] ?? 0)}.`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('Gasto acumulado: {current} soma {sum} até o dia {day}; {previous} somava {prevSum} no mesmo dia e fechou em {prevTotal}.', { current: currentLabel, sum: formatCents(current[lastIdx] ?? 0), day: current.length, previous: previousLabel, prevSum: formatCents(previous[lastIdx] ?? 0), prevTotal: formatCents(previous[previous.length - 1] ?? 0) })}>
         <defs>
           <linearGradient id="ix-pace-fill" x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stopColor="var(--cx-cyan)" stopOpacity="0.32" />
@@ -114,7 +115,7 @@ export const PaceChart: FC<{ current: number[]; previous: number[]; days: number
         {current.length > 1 && <path d={area(current)} fill="url(#ix-pace-fill)" />}
         {current.length > 1 && <path d={line(current)} className="ix-pace__curr" />}
         {lastIdx >= 0 && <circle cx={x(lastIdx)} cy={y(current[lastIdx])} r={4.5} className="ix-pace__dot" />}
-        {ticks.map((d) => <text key={d} x={x(d - 1)} y={H - 6} textAnchor={d === 1 ? 'start' : d === days ? 'end' : 'middle'} className="ix-tick">dia {d}</text>)}
+        {ticks.map((d) => <text key={d} x={x(d - 1)} y={H - 6} textAnchor={d === 1 ? 'start' : d === days ? 'end' : 'middle'} className="ix-tick">{t('dia {d}', { d })}</text>)}
       </svg>
       <figcaption className="ix-legend">
         <span className="ix-legend__item ix-legend__item--curr">{currentLabel}</span>
@@ -135,7 +136,7 @@ export const MonthBars: FC<{ rows: { month: string; income: number; expenses: nu
   const y = (v: number) => pad.t + (H - pad.t - pad.b) * (1 - v / max);
   return (
     <figure className="ix-months">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={rows.map((r) => `${formatMonth(r.month)}: entradas ${formatCents(r.income)}, saídas ${formatCents(Math.abs(r.expenses))}, resultado ${formatCents(r.net)}`).join('; ')}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={rows.map((r) => t('{month}: entradas {income}, saídas {expenses}, resultado {net}', { month: formatMonth(r.month), income: formatCents(r.income), expenses: formatCents(Math.abs(r.expenses)), net: formatCents(r.net) })).join('; ')}>
         <line className="ix-axis" x1={pad.l} x2={W - pad.r} y1={y(0)} y2={y(0)} />
         {rows.map((r, i) => {
           const cx = pad.l + slot * (i + 0.5);
@@ -151,9 +152,9 @@ export const MonthBars: FC<{ rows: { month: string; income: number; expenses: nu
         })}
       </svg>
       <figcaption className="ix-legend">
-        <span className="ix-legend__item ix-legend__item--in">Entradas</span>
-        <span className="ix-legend__item ix-legend__item--out">Saídas</span>
-        <span className="ix-legend__note">Valor acima das barras: resultado do mês</span>
+        <span className="ix-legend__item ix-legend__item--in">{t('Entradas')}</span>
+        <span className="ix-legend__item ix-legend__item--out">{t('Saídas')}</span>
+        <span className="ix-legend__note">{t('Valor acima das barras: resultado do mês')}</span>
       </figcaption>
     </figure>
   );
@@ -203,21 +204,21 @@ export function useExpanded() {
 
 /** Lançamentos de uma categoria no mês, do maior para o menor. */
 export const CategoryTxList: FC<{ items: TransactionOut[] }> = ({ items }) => {
-  if (!items.length) return <p className="app-muted ix-sub">Sem lançamentos carregados para esta categoria.</p>;
-  const values = items.map((t) => Math.abs(t.amount_cents));
+  if (!items.length) return <p className="app-muted ix-sub">{t('Sem lançamentos carregados para esta categoria.')}</p>;
+  const values = items.map((tx) => Math.abs(tx.amount_cents));
   return (
     <div className="ix-drill">
       <ul className="ix-drill__list">
-        {[...items].sort((a, b) => Math.abs(b.amount_cents) - Math.abs(a.amount_cents)).map((t) => (
-          <li key={t.id}>
-            <time dateTime={t.date}>{formatShortDate(t.date)}</time>
-            <span className="ix-drill__desc">{t.description}<TransactionFlags t={t} /></span>
-            <Amount cents={t.amount_cents} />
+        {[...items].sort((a, b) => Math.abs(b.amount_cents) - Math.abs(a.amount_cents)).map((tx) => (
+          <li key={tx.id}>
+            <time dateTime={tx.date}>{formatShortDate(tx.date)}</time>
+            <span className="ix-drill__desc">{tx.description}<TransactionFlags t={tx} /></span>
+            <Amount cents={tx.amount_cents} />
           </li>
         ))}
       </ul>
       <p className="ix-drill__stats">
-        Média {formatCents(meanCents(values))} · mediana {formatCents(medianCents(values))} · desvio padrão {formatCents(stdevCents(values))}
+        {t('Média {mean} · mediana {median} · desvio padrão {sd}', { mean: formatCents(meanCents(values)), median: formatCents(medianCents(values)), sd: formatCents(stdevCents(values)) })}
       </p>
     </div>
   );
