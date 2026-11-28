@@ -17,7 +17,7 @@ Não há persistência de conversas. Contrato na
    Monta `LLMRequest` com pergunta, contexto tipado e histórico opcional e seleciona
    evidências inteiras para respeitar o teto de 64.000 bytes UTF-8 do prompt real.
 4. Executa o cliente uma vez. Timeout, tentativas e fallback pertencem ao cliente;
-   o serviço não repete uma resposta inválida nem tenta corrigi-la.
+   o serviço não repete uma resposta inválida nem tenta corrigir seu texto.
 5. `build_explain_response` valida a saída contra um snapshot original separado
    daquele enviado ao cliente. A resposta inclui evidências originais citadas e
    limitações do servidor; não inclui provedor/modelo.
@@ -30,6 +30,29 @@ API e aceita apenas `ExplainRequest`, nunca contexto ou produtor do navegador.
 O serviço só lê e não faz commit/rollback da sessão recebida. O chamador controla
 o ciclo da sessão. Erros do cliente e do domínio propagam sem expor uma resposta
 rejeitada; seu mapeamento para HTTP está no router IA e no [contrato](ai-http.md).
+
+## Modo de reserva OpenRouter
+
+Uma resposta válida do OpenRouter mantém seu conteúdo e recebe um aviso em
+`limitations`: modo de reserva, confira evidências e limitações antes de decidir.
+Não indicamos que o modelo é menor: `openrouter/free` pode selecionar modelos distintos.
+
+Se a resposta desse provedor falhar no schema ou na validação de domínio, descartamos
+integralmente texto, limitações e IDs produzidos pelo modelo. Sem nova chamada ao LLM,
+o servidor retorna uma mensagem fixa, no idioma solicitado, e uma amostra das primeiras
+três evidências do snapshot efetivamente enviado, incluindo dependências de cálculos.
+As fichas existentes mostram valores exatos, período, natureza observada/projetada e
+origem. A resposta declara incerteza alta e que a amostra não responde integralmente
+à pergunta. Não é uma interpretação da IA nem uma seleção por relevância semântica.
+Limitações temporais e de omissão do contexto continuam presentes.
+
+A amostra passa por `build_explain_response`, sem relaxar as regras da ADR-0011.
+Falhas de contexto, autorização, transporte e configuração mantêm seu tratamento;
+respostas inválidas de outros provedores continuam sendo rejeitadas. Na cadeia do
+cliente, um erro de schema ainda permite tentar a próxima reserva habilitada antes
+dessa recuperação; ela não altera a ordem nem acrescenta tentativas. Os logs registram
+provedor/fase e classe de erro, sem texto rejeitado, prompt ou IDs. O contrato HTTP
+permanece o mesmo; a interface já exibe evidências e limitações.
 
 ## Contexto Finance disponível
 

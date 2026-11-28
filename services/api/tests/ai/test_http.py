@@ -109,6 +109,28 @@ def valid_reply(sent):
     )
 
 
+@pytest.mark.parametrize("failure", ["schema", "domain"])
+def test_http_reserva_invalida_exibe_evidencias_sem_devolver_payload_rejeitado(stack, failure):
+    def invalid(sent):
+        if failure == "schema":
+            raise LLMParseError("SEGREDO", provider="openrouter")
+        return valid_reply(sent).model_copy(
+            update={"provider": "openrouter", "answer": "SEGREDO: R$ 999,00."}
+        )
+
+    stack.llm.side_effect = invalid
+    response = stack.http.post(URL, json=BODY)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["uncertainty"] == "alta"
+    assert body["evidences"][0]["value"]["amount_cents"] == 500000
+    assert service._RESERVE_NOTICE["pt"] in body["limitations"]
+    assert "SEGREDO" not in response.text
+    assert "999" not in body["answer"]
+    assert "provider" not in body and "model" not in body
+    assert stack.llm.call_count == 1
+
+
 def test_http_monta_contexto_autoriza_valida_e_serializa_apenas_contrato_publico(stack):
     stack.llm.side_effect = valid_reply
     response = stack.http.post(URL, json=BODY)

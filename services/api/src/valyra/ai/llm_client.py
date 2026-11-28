@@ -117,6 +117,10 @@ class LLMConfigurationError(RuntimeError):
 class LLMParseError(ValueError):
     """Resposta vazia, recusada, incompleta ou incompatível com o schema."""
 
+    def __init__(self, message: str, *, provider: str | None = None):
+        super().__init__(message)
+        self.provider = provider
+
 
 class LLMPromptError(ValueError):
     """Contexto não serializável ou maior que o limite, antes de acessar o provedor."""
@@ -346,6 +350,14 @@ def _call_groq(prompt: str, settings: Settings, instructions: str) -> LLMPayload
 
 
 def _call_openrouter(prompt: str, settings: Settings, instructions: str) -> LLMPayload:
+    # Resposta curta reduz erros de cópia e truncamento na reserva best-effort,
+    # preservando idioma, contexto completo, schema e todas as regras anteriores.
+    instructions += (
+        "\nModo de reserva: responda brevemente, sem listas numeradas. "
+        "Selecione poucas evidências diretamente relevantes à pergunta. "
+        "Prefira explicar qualitativamente; se citar valores, copie display_value inteiro. "
+        "Não escreva IDs ou nomes de modelos no texto; use evidence_ids para citar."
+    )
     return _call_openai_compatible(prompt, settings, _openrouter_provider(settings), instructions)
 
 
@@ -442,6 +454,9 @@ def call_llm(request: LLMRequest) -> LLMResponse:
             primary_misconfigured = primary_misconfigured or step.primary
             continue
         except LLMParseError as exc:
+            # Metadado interno permite recuperar somente a reserva conhecida, sem
+            # registrar o texto rejeitado nem confundir falha de transporte com parsing.
+            exc.provider = step.name
             if not step.parse_falls_through:
                 raise
             logger.warning("Provedor %s devolveu resposta inválida; tentando o próximo", step.name)
