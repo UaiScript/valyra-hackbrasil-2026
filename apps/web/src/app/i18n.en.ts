@@ -8,6 +8,27 @@
  * Manchetes e descrições do extrato ficam como a fonte escreveu.
  */
 export const EN: Record<string, string> = {
+  ...{
+  "Oscilação Estimada · Cadeia da Soja (SLCE3 × Clima MT)": "Estimated volatility · Soy supply chain (SLCE3 × MT weather)",
+  "Aguardando carga histórica de SLCE3 e clima de Sorriso-MT.": "Waiting for historical SLCE3 and Sorriso-MT weather data.",
+  "São necessários histórico de mercado, clima alinhado e janelas completas de treino e avaliação.": "Market history, aligned weather and complete training and evaluation windows are required.",
+  "M1 mercado + clima:": "M1 market + weather:",
+  "M0 mercado:": "M0 market:",
+  "Pesos auditáveis do M1": "Auditable M1 weights",
+  "Explicar com Valyra AI": "Explain with Valyra AI",
+  "Base": "Base",
+  "Inércia do mercado": "Market persistence",
+  "Choque diário": "Daily shock",
+  "Anomalia hídrica · Sorriso-MT": "Rainfall anomaly · Sorriso-MT",
+  "Ajuste de truncamento/arredondamento": "Clipping/rounding adjustment",
+  "Oscilação não é probabilidade de alta/queda nem recomendação.": "Volatility is not a probability of prices rising/falling or a recommendation.",
+  "Pregões: {stock} · Clima: {climate} · Treino: {train} · Avaliação: {eval}": "Trading days: {stock} · Weather: {climate} · Training: {train} · Evaluation: {eval}",
+  "Horizonte de {days} pregões a partir da referência · Regime": "Horizon of {days} trading days from the reference · Regime",
+  "Referência": "Reference",
+  "janelas": "windows",
+  "Treino": "Training"
+},
+
   // ---------- Navegação e cabeçalho ----------
   'Central': 'Hub',
   'Resumo do mês': 'Monthly summary',
