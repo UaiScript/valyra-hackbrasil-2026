@@ -232,8 +232,7 @@ body:has(.cx) { background: #0a0c13; }
   background: transparent;
   backdrop-filter: none;
 }
-.cx-header__title { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
-.cx-crumb { display: flex; min-width: 0; max-width: 100%; }
+.cx-header__title { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 
 /* Selo dos módulos: mesmo nome e subtítulo da landing, com o ícone de cada um. */
 .cx-module {
@@ -277,25 +276,9 @@ body:has(.cx) { background: #0a0c13; }
   letter-spacing: -0.03em;
   white-space: nowrap;
 }
-.cx-command {
-  display: flex;
-  flex: 0 1 21rem;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
-  padding: 10px 12px 10px 16px;
-  border: 1px solid var(--cx-glass-line);
-  border-radius: 999px;
-  background: var(--cx-glass);
-  color: var(--cx-subtle);
-  font-size: 0.88rem;
-  text-decoration: none;
-  transition: border-color 200ms ease, background-color 200ms ease;
-}
-.cx-command:hover { border-color: var(--cx-glass-line-strong); background: var(--cx-glass-strong); color: var(--cx-muted); }
-.cx-command svg { color: var(--cx-cyan); }
-.cx-command span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cx-command kbd { display: inline-flex; align-items: center; gap: 2px; padding: 2px 7px; border-radius: 7px; background: rgb(255 255 255 / 0.08); color: var(--cx-muted); font-family: inherit; font-size: 0.7rem; }
+/* Atalho da Valyra AI no cabeçalho: só o ícone, no brilho da marca, ao lado dos alertas. */
+.cx .cx-icon-link--ai { color: var(--cx-cyan); }
+.cx .cx-icon-link--ai:hover { color: #fff; box-shadow: 0 0 0 1px rgb(82 212 255 / 0.35), 0 0 22px rgb(82 212 255 / 0.25); }
 .cx .app-health { margin: 0; padding: 0; gap: 0; }
 .cx .app-health__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .cx .app-health__dot { width: 9px; height: 9px; }
@@ -996,9 +979,6 @@ a.cx-card:hover { border-color: var(--cx-glass-line-strong); transform: translat
 }
 @media (max-width: 1100px) {
   .cx-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cx-command span,
-  .cx-command kbd { display: none; }
-  .cx-command { flex: 0 0 auto; padding: 12px; }
 }
 @media (max-width: 900px) {
   .cx { padding: 10px; }
