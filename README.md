@@ -2,68 +2,77 @@
 
 **Inteligência financeira para planejar o orçamento e compreender o contexto dos investimentos.**
 
-O Valyra é uma plataforma de inteligência financeira pessoal em desenvolvimento pela equipe **UaiScript** para o **Hack Brasil 2026**. A proposta é ajudar pessoas a antecipar possíveis dificuldades de orçamento e compreender riscos econômicos relevantes para os ativos que acompanham.
+- **Apresentação publicada:** <https://valyra-landing.vercel.app/>
+- **Aplicação interativa (`PT` / `EN`):** <https://valyra-landing.vercel.app/#/app>
+- **API pública (`/health` e OpenAPI):** <https://valyra-api.onrender.com/health>
 
-Seu motor de análise econômica, o **Alternative Alpha**, combina dados financeiros tradicionais, dados alternativos e notícias para investigar tendências e produzir sinais fundamentados. O **Valyra AI** explica esses sinais junto ao contexto financeiro pessoal, com fontes, datas, premissas e incertezas explícitas.
+O Valyra é uma plataforma de inteligência financeira pessoal desenvolvida pela equipe **UaiScript** para o **Hack Brasil 2026**. A plataforma ajuda pessoas físicas a antecipar pressões no orçamento mensal e a compreender riscos econômicos relevantes para o bolso e para os ativos que acompanham — com procedência auditável, controle estrito contra vazamento temporal (*zero data leakage*) e separação clara entre cálculo determinístico e explicação por IA.
 
-## Problema e público-alvo
+## A calculadora e o narrador
 
-Controlar os gastos do mês e acompanhar investimentos exige interpretar informações dispersas: transações, contas futuras, cotações, notícias e indicadores econômicos. Consultar esses dados separadamente pode dificultar tanto a percepção de uma pressão futura no caixa quanto a compreensão de riscos associados aos investimentos.
+No Valyra, **nenhum número é calculado ou inventado por um modelo de linguagem**:
 
-O público inicial são **pessoas físicas que organizam o próprio orçamento e acompanham uma pequena lista de ativos**. O Valyra busca tornar análises e evidências mais acessíveis a esse público, reunindo projeções financeiras e contexto econômico em uma experiência compreensível, inclusive para quem não tem formação em finanças ou estatística.
+1. **A calculadora (código determinístico e auditável):** o backend calcula saldos, recorrências, anomalias, limite diário e projeção de caixa em **centavos inteiros** ([ADR-0009](docs/adr/0009-dinheiro-em-centavos.md), [ADR-0010](docs/adr/0010-calculos-finance.md)), simula **1.000 cenários com semente fixa** para previsões econômicas por perfil ([ADR-0016](docs/adr/0016-previsoes-por-perfil.md)) e ajusta por regressão **Ridge em forma fechada** um estudo multivariado de oscilação na cadeia da soja cruzando **clima em Mato Grosso × `SLCE3` na B3** ([ADR-0017](docs/adr/0017-modelo-oscilacao-soja.md)).
+2. **O narrador (`Valyra AI`):** recebe contexto tipado montado exclusivamente no servidor, cita apenas IDs de evidências existentes e passa por validação lexical e estrutural de números, datas ISO, moedas e unidades antes de entregar qualquer resposta ([ADR-0011](docs/adr/0011-contrato-evidencias-ia.md), [ai-validation.md](docs/ai-validation.md)).
 
-## Solução proposta
+## Os três módulos integrados
 
-A plataforma reúne três módulos em uma aplicação web responsiva:
-
-| Módulo | Papel na experiência |
+| Módulo | O que entrega na prática |
 | --- | --- |
-| **Valyra Finance** | Organizar transações de demonstração por categoria, destacar gastos atípicos e projetar despesas e saldo futuro com premissas visíveis. |
-| **Alternative Alpha** | Apresentar sinais econômicos com fontes e datas, combinando cotações, notícias e dados alternativos. O recorte inicial de pesquisa é a cadeia da soja em Mato Grosso. |
-| **Valyra AI** | Explicar o contexto pessoal (**Micro**) e o econômico (**Macro**) em linguagem acessível, distinguindo dados observados, projeções e hipóteses. |
+| **Valyra Finance** | Importação CSV idempotente com rejeições detalhadas, categorização, detecção de recorrências e gastos atípicos, orçamento por categoria com **limite diário restante**, projeção de caixa em velas (dia/semana/mês) e alertas automáticos de pressão de caixa. |
+| **Alternative Alpha** | Radar econômico (`BCB/SGS`, `brapi.dev`, `Open-Meteo`), relatório semanal de notícias (`Agência Brasil`, `BCB`, `IBGE`), **Previsões por Perfil** (`Holt amortecido` e `passeio aleatório`, faixas de 80%/95%, chance simulada e teste com o passado) e **Estudo Multivariado da Cadeia da Soja (`M0` mercado vs. `M1` mercado + anomalia hídrica em Sorriso-MT)** com validação *walk-forward* e *purge gap*. |
+| **Valyra AI** | Chat lateral (`Ctrl+K`) e tela dedicada que conectam o contexto pessoal (**Micro**) e o econômico (**Macro**) sem inferir causalidade espúria nem fazer recomendação de compra ou venda, com cadeia resiliente de provedores (**Gemini → Groq → OpenRouter → OpenAI**). |
 
-O objetivo é permitir uma jornada de **planejar → monitorar → compreender**: visualizar o orçamento, acompanhar sinais relevantes e consultar as evidências por trás de cada análise.
+## Diferenciais técnicos verificáveis
 
-### Exemplo de uso
+- **Governança temporal anti-leakage:** `observation_date` (referência medida), `published_at` (divulgação) e `ingested_at` (coleta) são colunas distintas em tabela *append-only* (`signals`). O seletor **"Ver como estava em"** (`as_of`) reconstrói radar e previsões apenas com revisões já publicadas até o corte, e o estudo *walk-forward* da soja aplica *purge gap* de 5 pregões.
+- **Perfis sintéticos prontos para demonstração:** seletor imediato entre **Orçamento apertado**, **Começando a investir** e **Investidor** (`X-Valyra-Profile`), semeados automaticamente com quatro meses de histórico sintético, além da conta neutra para importação de CSV ao vivo ([demo.md](docs/demo.md)).
+- **Camada técnica inspecionável:** todas as telas oferecem gavetas com as fórmulas aplicadas (índice HHI de concentração, juro real ex-post de Fisher, anomalia climática contra 10 anos, parâmetros $\alpha, \beta, \phi, \sigma$ de Holt e pesos Ridge do `M1`).
+- **Experiência 100% bilíngue (`PT` / `EN`):** alternador instantâneo em toda a interface e nas respostas da `Valyra AI`, mantendo valores em `BRL` com formatação e validação estrita de literais no idioma selecionado (garantido em `npm test`).
 
-Uma pessoa consulta a projeção de saldo e identifica uma possível concentração de despesas nas próximas semanas. No radar econômico, encontra um sinal sobre a cadeia agrícola relacionado ao setor de um ativo que acompanha. Ao abrir a explicação, vê a origem das informações, suas datas e as limitações da análise.
+## Fontes públicas, limites e escopo do MVP
 
-Os dois contextos podem coexistir sem relação causal. A explicação deve ajudar a pessoa a investigar e decidir com autonomia, sem concluir automaticamente que um evento econômico altera seu orçamento ou exige a venda de um ativo.
+- **Fontes ativas ([ADR-0012](docs/adr/0012-fontes-alpha.md), [ADR-0013](docs/adr/0013-relatorio-semanal-noticias.md), [ADR-0016](docs/adr/0016-previsoes-por-perfil.md), [ADR-0017](docs/adr/0017-modelo-oscilacao-soja.md)):** Banco Central (`SGS` 432 Selic, 12 CDI, 433 IPCA, 1 Dólar PTAX e 27575 IC-Br Agropecuária), `brapi.dev` (`PETR4`, `VALE3`, `ITUB4`, `MGLU3` e `SLCE3` com `BRAPI_TOKEN`), `Open-Meteo` (Sorriso-MT, Rio Verde-GO e Mogi das Cruzes-SP) e feeds RSS públicos (`Agência Brasil`, `BCB`, `IBGE`).
+- **Limites explícitos:** a demonstração utiliza exclusivamente extratos sintéticos (`datasets/samples/`). Indicadores e manchetes não provam causa sobre gastos individuais; o estudo da soja estima **amplitude de oscilação realizada (risco)** em janela curta experimental — nunca direção de preço nem recomendação de investimento. Quando o modelo com clima (`M1`) não supera o baseline de mercado (`M0`) no erro *walk-forward*, esse resultado empírico é exibido de forma transparente.
+- **Fora do escopo atual:** autenticação multiusuário real, Open Finance/conexão bancária, persistência de histórico de chat, cotações monetárias em reais no contrato da IA e armazenamento analítico em DuckDB/Parquet.
 
-## Escopo do MVP
+## Execução rápida e configuração
 
-As quatro entregas prioritárias para o hackathon são:
+Pré-requisitos (detalhes e Windows em [CONTRIBUTING.md](CONTRIBUTING.md)): Python 3.12+, `uv`, Docker Compose e Node.js 22.12+.
 
-1. **Dashboard financeiro:** transações e categorias de demonstração, com resumo do orçamento.
-2. **Projeção de despesas e saldo:** cálculos reproduzíveis, começando por regras simples e transparentes, com valores conhecidos e previstos identificados.
-3. **Radar econômico:** sinais com fonte, data, região e relação fundamentada com um setor ou ativo acompanhado.
-4. **Explicação Micro + Macro:** interpretação dos dois contextos com evidências, premissas e incerteza.
+```bash
+# Backend + banco local
+make sync && make migrate && make seed && make dev
 
-O replay histórico é uma entrega adicional, condicionada à conclusão das prioridades e à disponibilidade de registros que permitam reconstruir o que era conhecido em cada data.
+# Frontend (landing em / e app em #/app)
+npm --prefix apps/web ci --ignore-scripts
+npm --prefix apps/web run dev
+```
 
-## Dados e uso de inteligência artificial
+Principais variáveis opcionais em `.env` (veja [`.env.example`](.env.example), [ai-client.md](docs/ai-client.md) e [deploy.md](docs/deploy.md)):
 
-A demonstração usa transações sintéticas e dados econômicos públicos, com identificação das informações simuladas. Os coletores implementados consultam SGS/BCB, brapi e Open-Meteo; notícias vêm de feeds da Agência Brasil, BCB e IBGE, conforme as fontes e condições registradas nas ADRs [0012](docs/adr/0012-fontes-alpha.md) e [0013](docs/adr/0013-relatorio-semanal-noticias.md). A disponibilidade no ambiente publicado depende da configuração e execução das coletas. INMET, CONAB, MDIC/Comex Stat e integração direta com a B3 continuam candidatos futuros.
+| Variável | Função |
+| --- | --- |
+| `DEMO_TODAY` | Fixa a data de negócio do Finance (`YYYY-MM-DD`, ex.: `2026-11-28`) para manter resumos e projeções estáveis na demonstração. |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | Provedor primário da `Valyra AI` (padrão `gemini-3.8-flash`). |
+| `GROQ_API_KEY` / `OPENROUTER_API_KEY` | Reservas gratuitas automáticas em caso de indisponibilidade ou limite de cota ([ADR-0014](docs/adr/0014-reserva-groq.md), [ADR-0015](docs/adr/0015-reserva-openrouter.md)). |
+| `OPENAI_API_KEY` | Fallback final (`gpt-4o-mini`), protegido por *hard spend limit* no painel da OpenAI ([ADR-0002](docs/adr/0002-provedor-llm.md)). |
+| `BRAPI_TOKEN` | Habilita a coleta de `SLCE3` na `brapi.dev` para o estudo da cadeia da soja; sem token, os 4 tickers livres continuam ativos e o estudo indica `insufficient_data`. |
 
-As projeções numéricas são produzidas por cálculos determinísticos do Finance. A IA explica as evidências, preservando sua origem e suas limitações; a resposta passa por validação de citações e números no servidor. Indicadores e manchetes não demonstram causalidade nem sustentam probabilidades de queda de uma ação. O uso de dados alternativos para melhorar previsões continua uma hipótese de pesquisa; ainda não há ganho preditivo comprovado.
+Carga histórica das séries públicas (3 anos do SGS + 3 meses da `brapi` + 90 dias do `Open-Meteo`, também disponível via `workflow_dispatch` em [`.github/workflows/alpha-ingest.yml`](.github/workflows/alpha-ingest.yml)):
 
-O MVP não inclui integração bancária real, execução de operações ou recomendações personalizadas de compra e venda. Análises históricas deverão respeitar as datas de publicação e as versões dos dados disponíveis no período simulado.
+```bash
+uv run --locked --directory services/api python -m valyra.scripts.ingest_alpha --backfill-days 1095
+uv run --locked --directory services/api python -m valyra.scripts.ingest_news
+```
 
-## Landing page
+## Qualidade e documentação
 
-A página de apresentação e a aplicação ficam em [`apps/web/`](apps/web/README.md). A landing (`/`) usa exemplos visuais sintéticos e não depende da API. A aplicação (`#/app`) integra Finance, Alerts, radar Alpha, notícias da semana e explicações da IA com evidências. O [roteiro da demonstração](docs/demo.md) descreve preparação, perguntas e alternativas quando fontes ou provedor estiverem indisponíveis.
+```bash
+make lint && make test                  # API: Ruff, import-linter, suítes unitária e PostgreSQL
+npm --prefix apps/web run check         # Sincronismo OpenAPI -> TypeScript + tsc
+npm --prefix apps/web test              # Regras financeiras, gráficos e cobertura 100% PT/EN
+python infra/check_docs.py              # Limites de contexto e integridade de links locais
+```
 
-Com Node.js 22.12 ou superior, execute `npm --prefix apps/web ci --ignore-scripts` e `npm --prefix apps/web run dev`. Com `make dev` rodando, abra <http://127.0.0.1:3000/#/app>. Validação, destino dos links e hospedagem estão no README de apps/web.
-
-## Base técnica e estágio do projeto
-
-A arquitetura é um **monorepo com frontend React e TypeScript e backend único FastAPI**, organizado nos domínios Finance, Alerts, Alpha e AI, com PostgreSQL e migrações Alembic. DuckDB/Parquet continuam planejados. A [arquitetura atual](docs/architecture.md) distingue a implementação das propostas da [fundação técnica](docs/spec-tecnica.md).
-
-Implementado no MVP:
-
-- Finance: importação CSV com rejeições e duplicatas, categorias, resumo, recorrências, gastos atípicos, orçamento por categoria, limite diário, projeção e alertas de caixa.
-- Alpha: radar de indicadores, cotações em variação percentual, clima por região e relatório semanal de notícias com fonte e publicação.
-- IA: `POST /api/v1/ai/explain`, contexto obtido no servidor, cliente Gemini/OpenAI, seleção dentro do limite do prompt e resposta com evidências originais. Ausência de dados é declarada; a explicação exige provedor configurado.
-- Validação: testes de integração PostgreSQL, jornadas HTTP com LLM simulado, testes de navegador e CI no GitHub Actions. Execuções automáticas não fazem chamadas pagas ao LLM.
-
-Continuam pendentes login, conexão bancária, histórico persistido de conversas, previsão de retorno/probabilidades e replay completo de Finance. Execução local em [CONTRIBUTING.md](CONTRIBUTING.md), contrato em [api-design.md](docs/api-design.md) e limites da IA em [ai-validation.md](docs/ai-validation.md).
+Mapa completo em [docs/README.md](docs/README.md), estado efetivo em [docs/architecture.md](docs/architecture.md), contratos em [docs/api-design.md](docs/api-design.md) e roteiros de apresentação em [docs/demo.md](docs/demo.md).

@@ -5,7 +5,8 @@ name: Coleta Alpha
 on:
   schedule:
     # De hora em hora no pregão (10h às 18h em São Paulo, UTC-3), dias úteis.
-    # Quatro tickers da brapi x 9 execuções x 22 dias ficam perto de 800 requisições/mês (cota: 15 mil).
+    # Cinco tickers da brapi (4 sem chave + SLCE3 com BRAPI_TOKEN) x 9 execuções x 22 dias
+    # ficam perto de 1.000 requisições/mês (cota gratuita: 15 mil).
     - cron: "7 13-21 * * 1-5"
     # Clima uma vez por dia (07h17 em São Paulo): a chuva acumulada muda devagar e a
     # Open-Meteo gratuita pede uso moderado. Seis chamadas por execução.
@@ -13,9 +14,9 @@ on:
   workflow_dispatch:
     inputs:
       backfill_days:
-        description: "Carga histórica em dias (vazio = só coleta recente)"
+        description: "Carga histórica em dias (1095 abastece previsões e soja; vazio = só recente)"
         required: false
-        default: ""
+        default: "1095"
 
 permissions:
   contents: read
@@ -48,7 +49,7 @@ jobs:
       - name: Coletar indicadores e cotações
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
-          # Opcional: sem token, a brapi atende PETR4, VALE3, ITUB4 e MGLU3.
+          # Opcional: sem token, a brapi atende PETR4, VALE3, ITUB4 e MGLU3; com BRAPI_TOKEN inclui SLCE3.
           BRAPI_TOKEN: ${{ secrets.BRAPI_TOKEN }}
           BACKFILL_DAYS: ${{ inputs.backfill_days }}
           SCHEDULE: ${{ github.event.schedule }}
@@ -68,7 +69,7 @@ jobs:
             "") args="" ;;
             *) args="--sources bcb,brapi" ;;
           esac
-          if [ -n "$BACKFILL_DAYS" ]; then
+          if [ -z "$SCHEDULE" ] && [ -n "$BACKFILL_DAYS" ]; then
             # Entrada manual: só dígitos chegam ao comando; o script valida a faixa (1 a 3650).
             case "$BACKFILL_DAYS" in *[!0-9]*) echo "backfill_days deve ser inteiro" >&2; exit 1 ;; esac
             args="$args --backfill-days $BACKFILL_DAYS"

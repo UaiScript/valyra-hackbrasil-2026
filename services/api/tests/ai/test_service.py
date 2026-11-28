@@ -296,3 +296,194 @@ def test_relogio_invalido_falha_sem_chamar_cliente(finance, times):
             finance.session, USER_ID, request(), client=client, clock=Mock(side_effect=times)
         )
     client.assert_not_called()
+
+
+def test_contexto_cheio_preserva_soja_previsoes_e_manchetes_dentro_de_100_itens(
+    finance, monkeypatch
+):
+    from decimal import Decimal
+
+    from valyra.alpha.domain import ALL_SERIES, SoyVolatility
+    from valyra.alpha.forecast import SPECS, Band, FanPoint, Forecast, Observation, View
+    from valyra.alpha.forecast_service import InputSeries
+    from valyra.alpha.news import THEMES, NewsItem, ThemeView
+    from valyra.alpha.service import IndicatorView, Point
+
+    txs = [(transaction(date=date(2026, 11, 3)), object()) for _ in range(20)]
+    finance.transactions.return_value = (txs, 25)
+    batch_id = uuid4()
+    calc_items = [
+        EvidenceItem.model_validate(
+            {
+                "evidence_id": f"calc_fin_{i}",
+                "metric_key": "finance.month.category_total",
+                "label": f"Total categoria {i}",
+                "basis": "observed",
+                "source": {
+                    "kind": "calculation",
+                    "module": "finance",
+                    "method_key": "finance.month_summary",
+                    "method_version": "adr-0010",
+                    "computed_at": CUT.isoformat(),
+                    "input_scope": {
+                        "account_id": ACCOUNT_ID,
+                        "period": {"start": "2026-11-01", "end": "2026-11-17"},
+                        "import_batch_ids": [str(batch_id)],
+                    },
+                },
+                "value": {"kind": "money", "amount_cents": -1000 * (i + 1)},
+                "period": {"start": "2026-11-01", "end": "2026-11-17"},
+            }
+        )
+        for i in range(49)
+    ]
+    monkeypatch.setattr(service, "_calculation_evidences", lambda *_: calc_items)
+
+    src = SimpleNamespace(id=uuid4(), name="Fonte Pública", slug="bcb-sgs", license="Aberta")
+    indicators = []
+    last_ids = {}
+    for idx, series in enumerate(ALL_SERIES):
+        p1_id, p2_id = uuid4(), uuid4()
+        last_ids[series.key] = p2_id
+        indicators.append(
+            IndicatorView(
+                series=series,
+                source=src,
+                history=[
+                    Point(
+                        signal_id=p1_id,
+                        signal_key=f"{series.key}:2026-11-10",
+                        revision_id=1,
+                        observation_date=date(2026, 11, 10),
+                        value=Decimal("1.10"),
+                        published_at=CUT - timedelta(days=2),
+                        published_at_estimated=True,
+                        ingested_at=CUT - timedelta(days=2),
+                        source_url=f"https://example.org/alpha/{idx}/1",
+                    ),
+                    Point(
+                        signal_id=p2_id,
+                        signal_key=f"{series.key}:2026-11-15",
+                        revision_id=1,
+                        observation_date=date(2026, 11, 15),
+                        value=Decimal("1.25"),
+                        published_at=CUT - timedelta(days=1),
+                        published_at_estimated=False,
+                        ingested_at=CUT - timedelta(days=1),
+                        source_url=f"https://example.org/alpha/{idx}/2",
+                    ),
+                ],
+            )
+        )
+    soy = SoyVolatility(
+        status="ready",
+        first_observation_date=date(2026, 8, 1),
+        last_observation_date=date(2026, 11, 16),
+        m0_forecast_pct="2.1000",
+        m1_forecast_pct="2.5000",
+        mae_m0_pp="0.7000",
+        mae_m1_pp="0.5500",
+    )
+    radar = Radar(
+        as_of=CUT,
+        indicators=indicators,
+        signals=[],
+        last_ingested_at=CUT - timedelta(hours=1),
+        soy_volatility=soy,
+        model_record_ids=[last_ids["brapi:SLCE3:change_pct"]],
+    )
+    monkeypatch.setattr(service.alpha_service, "get_radar", lambda *_: radar)
+
+    spec_kinds = ("acoes_1m", "dolar_1m", "selic_6m", "agro_6m")
+    f_items = []
+    for kind in spec_kinds:
+        spec = SPECS[kind]
+        in_series = [
+            InputSeries(
+                key=k,
+                title=k,
+                origin="coleta",
+                source_slug="bcb-sgs",
+                source_name="SGS",
+                source_url="https://example.org/sgs",
+                license="Aberta",
+                observations=60,
+                first_day=date(2025, 1, 1),
+                last_day=date(2026, 11, 15),
+                last_published_at=CUT - timedelta(days=1),
+                last_ingested_at=CUT - timedelta(days=1),
+                published_at_estimated=False,
+                last_signal_id=last_ids.get(k, uuid4()),
+                last_signal_key=f"{k}:2026-11-15",
+                last_revision_id=1,
+                source_id=src.id,
+            )
+            for k in spec.inputs
+        ]
+        fc = Forecast(
+            spec=spec,
+            current=10.0,
+            current_label="hoje",
+            headline=Band(1.0, 2.0, 3.0, 4.0, 5.0),
+            chance=0.55,
+            history=[Observation(date(2026, 11, 15), 10.0)],
+            fan=[FanPoint(date(2026, 12, 15), Band(1.0, 2.0, 3.0, 4.0, 5.0))],
+            chart_unit="%",
+            backtest=None,
+            view=View(stance="neutra", headline="Cenário estável", text="Texto da visão."),
+            observations=60,
+            first_day=date(2025, 1, 1),
+            last_day=date(2026, 11, 15),
+        )
+        f_items.append((fc, in_series))
+    monkeypatch.setattr(
+        service.forecast_service,
+        "get_forecasts",
+        lambda *_, **__: ProfileForecasts("investidor", CUT, CUT, f_items),
+    )
+
+    news_views = [
+        ThemeView(
+            theme=THEMES[i % len(THEMES)],
+            items=[
+                NewsItem(
+                    signal_id=uuid4(),
+                    signal_key=f"news:ab:{i}",
+                    revision_id=1,
+                    title=f"Manchete pública {i}",
+                    summary="",
+                    url=f"https://example.org/news/{i}",
+                    source=src,
+                    observation_date=date(2026, 11, 15),
+                    published_at=CUT - timedelta(hours=3),
+                    ingested_at=CUT - timedelta(hours=2),
+                    tickers=(),
+                )
+            ],
+        )
+        for i in range(8)
+    ]
+    monkeypatch.setattr(
+        service.news_service,
+        "get_weekly_report",
+        lambda *_: WeeklyReport(CUT, CUT - timedelta(days=7), news_views, 8, 0, [src], CUT),
+    )
+
+    captured = {}
+
+    def client(sent):
+        captured["ctx"] = sent.context_data
+        return reply("Saldo de referência R$ 5.000,00.", ("account_reference_balance",))
+
+    res = service.explain_for_account(
+        finance.session, USER_ID, request(), client=client, clock=clock()
+    )
+    ctx = captured["ctx"]
+    ids = {e.evidence_id for e in ctx.evidences}
+    assert len(ctx.evidences) == 100
+    assert {"soy_m1_5d", "soy_m0_5d", "soy_mae_m1", "soy_mae_m0"} <= ids
+    assert len([i for i in ids if i.startswith("forecast_")]) == 20
+    assert len([i for i in ids if i.startswith("news_")]) == 8
+    assert all(f"alpha_{sid.hex}" in ids for sid in last_ids.values())
+    assert any("Histórico parcial" in lim for lim in res.limitations)
+    assert any("Parte dos indicadores Alpha" in lim for lim in res.limitations)

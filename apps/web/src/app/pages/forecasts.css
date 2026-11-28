@@ -73,7 +73,8 @@
 .fx-reserve-note svg { flex: none; margin-top: 2px; }
 
 .fx-list { display: flex; flex-direction: column; gap: 18px; }
-.fx-card {
+.fx-card,
+.fx-study {
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -203,7 +204,7 @@
   .fx-view { position: static; }
 }
 @media (max-width: 560px) {
-  .fx-intro, .fx-card { padding: 16px; }
+  .fx-intro, .fx-card, .fx-study { padding: 16px; }
   .fx-card__head { flex-wrap: wrap; gap: 8px 12px; }
   .fx-card__head > div { flex-basis: calc(100% - 40px); }
   .fx-origin { margin-left: 34px; }

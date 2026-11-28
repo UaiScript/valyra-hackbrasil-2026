@@ -128,3 +128,22 @@ provedor, siga com os números e as fontes das telas e declare que a explicaçã
 está indisponível. Não substitua uma falha por resposta pré-escrita apresentada
 como chamada ao vivo. Os itens acima são verificações pendentes de ensaio, não
 um registro de validação em produção.
+
+## Roteiro enxuto de vídeo pitch (até 3 minutos — perfis, Previsões, Soja e IA)
+
+Estrutura recomendada para o vídeo oficial de submissão (limite estrito de 3 minutos), usando os **perfis sintéticos já semeados** e as séries públicas abastecidas em produção.
+
+### Checklist pré-gravação (ambiente publicado)
+
+1. **Carga histórica completa (`1095` dias):** em *GitHub → Actions → Coleta Alpha → Run workflow*, execute com `backfill_days = 1095` (já preenchido como padrão) e confira também a execução recente de *Coleta de Notícias*. Isso abastece os 25+ meses exigidos pelas previsões de IPCA/Agro e os 480+ pontos de Selic/CDI ([ADR-0016](adr/0016-previsoes-por-perfil.md)), além dos ~61 pregões de `PETR4`, `VALE3`, `ITUB4`, `MGLU3` e `SLCE3` (`BRAPI_TOKEN`) e 90 dias de chuva no `Open-Meteo` ([ADR-0017](adr/0017-modelo-oscilacao-soja.md)).
+2. **Data de negócio estável no Render:** em `valyra-api → Environment`, mantenha `DEMO_TODAY` fixada no mês corrente da demo (ex.: `2026-11-28`, ou `2026-11-26` após rodar `seed_demo_profiles --reset`), evitando virada de mês durante a avaliação da banca em dezembro.
+3. **API aquecida e chaves conferidas:** abra `https://valyra-api.onrender.com/health` (`200 OK`), confirme `GEMINI_API_KEY` e reservas gratuitas (`GROQ_API_KEY` / `OPENROUTER_API_KEY`) e mantenha um monitor chamando `/health` a cada 10 minutos no período de avaliação.
+4. **Teste rápido PT/EN:** faça uma pergunta de teste na `Valyra AI` em português e alterne o seletor `PT | EN` no topo do app para confirmar tradução e formatação.
+
+### Blocos cronometrados (2min55s)
+
+- **0:00 – 0:25 · Problema e abertura por perfil (`/` → `#/app`):** apresente a dor de cruzar orçamento do mês com sinais econômicos dispersos. Entre no app, mostre o seletor de perfis na **Central** e escolha **Orçamento apertado**: aponte em uma tela o saldo realizado, o **limite diário restante** do orçamento e o sino com o alerta automático de **Saldo previsto negativo**.
+- **0:25 – 1:05 · Valyra Finance determinístico (`Projeção` e camada técnica):** mostre a projeção de caixa agrupada em velas (dia/semana/mês) identificando recorrências e gastos atípicos, e abra rapidamente uma gaveta técnica (**Como calculamos**) exibindo centavos inteiros e fórmulas auditáveis sem IA.
+- **1:05 – 2:05 · Alternative Alpha: Previsões + Cadeia da Soja (`#/app/alpha/previsoes` e `#/app/alpha`):** troque para o perfil **Investidor** e abra **Previsões**. Mostre primeiro o gráfico em leque (1.000 cenários com semente fixa, faixa de 80%/95%, chance verificável, teste com o passado e painel azul **Visão da Valyra** separado dos dados). Role até o **Estudo Multivariado · Cadeia da Soja (`SLCE3 × Clima em Sorriso-MT`)**: destaque a comparação entre `M1` (mercado + anomalia de chuva de 30 dias) e `M0` (só mercado), os pesos Ridge, o erro *walk-forward* com *purge gap* de 5 pregões e o controle **"Ver como estava em"** (`as_of`, zero data leakage).
+- **2:05 – 2:45 · Valyra AI validada + modo bilíngue (`Ctrl+K` e `PT | EN`):** clique em **Explicar com a Valyra AI** no painel da soja (ou das previsões). Mostre a resposta citando literalmente os valores calculados, abra a lista de **Evidências utilizadas** com links das fontes públicas, datas de observação/publicação/coleta e limitações explícitas (oscilação mede risco, nunca direção de alta/queda nem recomendação). Alterne o botão **`EN`** no topo por 5 segundos para mostrar a plataforma 100% funcional em inglês mantendo `BRL`.
+- **2:45 – 2:55 · Fechamento:** resuma a tese *"A calculadora calcula com rigor estatístico e temporal; a IA apenas narra com evidências verificáveis"*.

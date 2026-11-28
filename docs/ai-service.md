@@ -84,11 +84,13 @@ Regras de corte:
 - Com `DEMO_TODAY` anterior ao corte, só dias da projeção posteriores à data do
   corte entram como `projected`, porque o contrato exige período futuro.
 
-Alpha entra pelo service público `alpha.service.get_radar(as_of)`: para cada série,
-os dois últimos pontos publicados até o corte viram evidências `alpha_signal`
-(`DecimalValue` com unidade `%` ou `mm`, primeiro o último ponto de cada série e
-depois os anteriores, dentro do espaço restante do teto de 100; procedência da fonte e `published_at`). Com
-evidências Alpha, uma limitação lembra que indicador e gasto juntos não
+Alpha entra pelos services públicos `alpha.service.get_radar(as_of)`,
+`alpha.forecast_service.get_forecasts` e `alpha.news_service.get_weekly_report(as_of)`:
+o estudo de oscilação da soja (`soy_*`), o último ponto publicado de cada série
+do radar (`alpha_signal`, `DecimalValue` com `%` ou `mm`, procedência da fonte e
+`published_at`), as previsões coletadas do perfil (`forecast_*`) e as manchetes
+da semana (`news_*`) entram antes de completar o teto de 100 itens com exemplos
+de movimentações e com o penúltimo ponto histórico do radar. Com evidências Alpha, uma limitação lembra que indicador e gasto juntos não
 demonstram causa; sem coletas até o corte, a ausência vira limitação. Saldo zero
 informado é evidência válida; ausência de dados não significa zero. Sem nenhuma
 evidência elegível, o serviço retorna uma mensagem determinística de

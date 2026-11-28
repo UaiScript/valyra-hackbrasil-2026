@@ -738,6 +738,10 @@ test('radar da soja apresenta insuficiência e estudo pronto com baseline e limi
   await expect(page.getByText('M1 não superou o baseline M0', { exact: false })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Explicar com Valyra AI' })).toHaveAttribute('href', /valyra-ai\?q=/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.goto('/#/app/alpha/previsoes');
+  const soyCard = page.locator('#previsao-soja-clima');
+  await expect(soyCard.getByRole('heading', { name: /Oscilação estimada · Cadeia da soja/ })).toBeVisible();
+  await expect(soyCard.getByRole('complementary', { name: 'Visão da Valyra' })).toContainText('Oscilação elevada na cadeia da soja');
 });
 
 test('seletor PT/EN traduz o app, mantém BRL e pede a resposta da IA em inglês', async ({ page }) => {
