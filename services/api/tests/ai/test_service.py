@@ -24,6 +24,7 @@ from valyra.ai.schemas import (
     ExplainRequest,
     HistoryMessage,
     LLMPayload,
+    LLMResponse,
 )
 from valyra.alpha.forecast_service import ProfileForecasts
 from valyra.alpha.news_service import WeeklyReport
@@ -64,6 +65,54 @@ def context(**changes):
 
 def reply(answer="Saldo de referência R$ 5.000,00.", ids=("e1",)):
     return LLMPayload(answer=answer, evidence_ids=list(ids), uncertainty="alta", limitations=[])
+
+
+@pytest.mark.parametrize("language", ["pt", "en"])
+@pytest.mark.parametrize("failure", ["number", "citation", "schema"])
+def test_reserva_rejeitada_vira_amostra_original_sem_texto_do_modelo(language, failure, caplog):
+    original = context()
+    before = original.model_dump_json()
+
+    def invalid(sent):
+        # Nem a recuperação pode confiar no contexto mutável recebido pelo cliente.
+        sent.context_data.evidences.clear()
+        if failure == "schema":
+            raise service.llm_client.LLMParseError("SEGREDO", provider="openrouter")
+        return LLMResponse(
+            provider="openrouter",
+            model="modelo-interno",
+            **reply(
+                "SEGREDO R$ 999,00.", ("inventado" if failure == "citation" else "e1",)
+            ).model_dump(),
+        )
+
+    response = service.explain_with_context(
+        request().model_copy(update={"language": language}), original, client=invalid
+    )
+    assert response.uncertainty == "alta"
+    assert response.evidences == original.evidences
+    assert response.evidences[0].value.amount_cents == 500000
+    assert response.answer == service._RESERVE_SUMMARY[language]
+    assert service._RESERVE_NOTICE[language] in response.limitations
+    assert "SEGREDO" not in response.model_dump_json() + caplog.text
+    assert "999" not in response.model_dump_json()
+    assert "modelo-interno" not in response.model_dump_json()
+    assert original.model_dump_json() == before
+
+
+def test_reserva_valida_preserva_resposta_e_declara_modo():
+    result = LLMResponse(provider="openrouter", model="interno", **reply().model_dump())
+    response = service.explain_with_context(request(), context(), client=lambda _: result)
+    assert response.answer == result.answer
+    assert response.evidences == context().evidences
+    assert service._RESERVE_NOTICE["pt"] in response.limitations
+
+
+@pytest.mark.parametrize("provider", ["gemini", "groq", "openai"])
+def test_recuperacao_nao_esconde_rejeicao_de_outros_provedores(provider):
+    result = LLMResponse(provider=provider, model="interno", **reply("R$ 999,00.").model_dump())
+    with pytest.raises(UnsupportedClaimError):
+        service.explain_with_context(request(), context(), client=lambda _: result)
 
 
 def transaction(**changes):

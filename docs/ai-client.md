@@ -38,6 +38,15 @@ OpenRouter, porque o limite da OpenAI não o cobre. Modelos gratuitos podem regi
 prompts: envie só dados sintéticos. Sem créditos comprados, o plano gratuito permite 50
 chamadas por dia; HTTP 402 (sem saldo) segue para o próximo provedor sem repetir.
 
+O OpenRouter recebe uma orientação adicional para responder brevemente, sem listas
+numeradas, com poucas evidências relevantes e cópia integral de `display_value` quando
+citar valores. Schema e validação permanecem iguais. `LLMParseError.provider` identifica
+internamente o provedor que produziu a resposta incompatível, sem incluir seu conteúdo.
+O serviço identifica o modo de reserva nas limitações e pode substituir a resposta
+rejeitada por uma amostra explícita das evidências originais do servidor, sem nova
+chamada, conforme o [fluxo de recuperação](ai-service.md#modo-de-reserva-openrouter).
+Chamadas diretas ao cliente não recebem essa recuperação: use o serviço validado.
+
 O modelo Gemini vem de `GEMINI_MODEL` (padrão `gemini-3.8-flash`). O Google
 desativa versões antigas; em novembro de 2026 havia relatos no fórum do Google
 de 404 para `gemini-2.5-flash`, sintoma que aparece como `AI_CONFIGURATION_ERROR`.

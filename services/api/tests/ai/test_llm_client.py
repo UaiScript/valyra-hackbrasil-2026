@@ -803,6 +803,20 @@ def test_resposta_invalida_do_openrouter_passa_a_openai(settings, sdk, openai_sd
     assert _hosts(state) == ["openrouter.ai", "openai.test"]
 
 
+def test_resposta_invalida_da_ultima_reserva_identifica_provedor_sem_repetir(
+    settings, sdk, openai_sdk_http, payload
+):
+    _openrouter_key(settings)
+    sdk(_gemini_error(429))
+    state = openai_sdk_http(lambda _: openai_response(payload, finish="length"))
+    with pytest.raises(llm.LLMParseError) as caught:
+        llm.call_llm(make_request(question="Explique"))
+    assert caught.value.provider == "openrouter"
+    assert _hosts(state) == ["openrouter.ai"]
+    instructions = json.loads(state.requests[0].content)["messages"][0]["content"]
+    assert "Modo de reserva" in instructions
+
+
 def test_chave_openrouter_mascarada_e_aparada():
     config = Settings(database_url="unused", openrouter_api_key=" test-or ", _env_file=None)
     assert config.openrouter_api_key.get_secret_value() == "test-or"

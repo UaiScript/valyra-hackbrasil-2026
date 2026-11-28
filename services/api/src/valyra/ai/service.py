@@ -4,6 +4,7 @@ Contexto/cliente substituíveis são dependências do servidor, nunca parâmetro
 corpo HTTP. O domínio lexical não certifica a semântica ou causalidade da resposta.
 """
 
+import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -15,7 +16,11 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from valyra.ai import llm_client
-from valyra.ai.domain import EvidenceContextError, build_explain_response
+from valyra.ai.domain import (
+    EvidenceContextError,
+    ExplanationValidationError,
+    build_explain_response,
+)
 from valyra.ai.schemas import (
     CalculationSource,
     DecimalValue,
@@ -26,7 +31,9 @@ from valyra.ai.schemas import (
     HistoryMessage,
     LLMPayload,
     LLMRequest,
+    LLMResponse,
     MoneyValue,
+    ResponseLanguage,
     TextValue,
 )
 from valyra.alpha import forecast_service, news_service
@@ -38,6 +45,7 @@ from valyra.finance import service as finance_service
 LLMClient = Callable[[LLMRequest], LLMPayload]
 ContextProvider = Callable[[datetime], EvidenceContext]
 Clock = Callable[[], datetime]
+logger = logging.getLogger(__name__)
 _BUSINESS_ZONE = ZoneInfo("America/Sao_Paulo")
 _TRANSACTION_LIMIT = 20
 _NO_ALPHA = "Contexto econômico Alpha sem coletas publicadas até o corte."
@@ -92,6 +100,34 @@ _EMPTY_LIMITATION = {
 }
 _PROMPT_TRIMMED = "Contexto parcial: evidências omitidas para respeitar o limite de tamanho."
 _HISTORY_TRIMMED = "Parte do histórico de conversa foi omitida pelo limite de tamanho."
+_RESERVE_NOTICE = {
+    "pt": "Modo de reserva: confira as evidências e as limitações antes de decidir.",
+    "en": "Reserve mode: check the evidence and limitations before making a decision.",
+}
+_RESERVE_SUMMARY = {
+    "pt": (
+        "A explicação da IA não pôde ser validada e foi descartada. "
+        "Confira abaixo uma amostra de evidências do servidor, com origem e período. "
+        "Esta amostra não responde integralmente à pergunta nem recomenda decisões."
+    ),
+    "en": (
+        "The AI explanation could not be validated and was discarded. "
+        "Below is a sample of server evidence, with its source and period. "
+        "This sample does not fully answer the question or recommend decisions."
+    ),
+}
+
+
+def _reserve_summary(context: EvidenceContext, language: ResponseLanguage) -> ExplainResponse:
+    # Sem aproveitar texto ou IDs rejeitados: o servidor apresenta apenas uma amostra.
+    # As fichas do contrato existente mantêm rótulo, valor exato, período e procedência.
+    payload = LLMPayload(
+        answer=_RESERVE_SUMMARY[language],
+        evidence_ids=[item.evidence_id for item in context.evidences[:3]],
+        uncertainty="alta",
+        limitations=[_RESERVE_NOTICE[language]],
+    )
+    return build_explain_response(context, payload, language)
 
 
 @dataclass(frozen=True)
@@ -225,10 +261,32 @@ def explain_with_context(
         )
     else:
         invoke = llm_client.call_llm if client is None else client
-        result = invoke(llm_request)
+        try:
+            result = invoke(llm_request)
+        except llm_client.LLMParseError as exc:
+            if exc.provider != "openrouter":
+                raise
+            logger.warning("Reserva openrouter rejeitada na fase schema; resumo do servidor")
+            return _reserve_summary(original, request.language)
         if not isinstance(result, LLMPayload):
             raise llm_client.LLMParseError("Cliente retornou uma resposta fora do contrato IA")
-    return build_explain_response(original, result, request.language)
+    is_reserve = isinstance(result, LLMResponse) and result.provider == "openrouter"
+    try:
+        response = build_explain_response(original, result, request.language)
+    except EvidenceContextError:
+        # Erro no contexto do servidor nunca pode ser ocultado como limitação do modelo.
+        raise
+    except ExplanationValidationError as exc:
+        if not is_reserve:
+            raise
+        logger.warning("Reserva openrouter rejeitada no domínio: %s", type(exc).__name__)
+        return _reserve_summary(original, request.language)
+    if is_reserve:
+        return ExplainResponse.model_validate(
+            response.model_dump()
+            | {"limitations": [*response.limitations, _RESERVE_NOTICE[request.language]]}
+        )
+    return response
 
 
 def _money(value: int, limitations: list[str]) -> MoneyValue | None:
