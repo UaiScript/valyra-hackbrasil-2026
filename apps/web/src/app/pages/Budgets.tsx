@@ -160,7 +160,7 @@ export const Budgets: FC = () => {
                 <StatGrid label={t('Ritmo do orçamento')} items={[
                   { label: t('Mês percorrido'), value: `${pace}%`, hint: t('dia {day} de {total}', { day: elapsed, total: totalDays }) },
                   { label: t('Teto consumido'), value: `${usedAll}%`, hint: usedAll > pace ? t('{n} pontos à frente do calendário', { n: usedAll - pace }) : t('{n} pontos de folga', { n: pace - usedAll }), tone: usedAll > pace ? 'bad' : 'good' },
-                  { label: isCurrent ? t('Fechamento no ritmo atual') : t('Fechamento do mês'), value: formatCents(isCurrent ? endTotal : rep.total_spent_cents), hint: isCurrent ? t('projeção linear · {pct}% do teto', { pct: usedPercent(endTotal, rep.total_limit_cents) }) : t('realizado'), tone: (isCurrent ? endTotal : rep.total_spent_cents) > rep.total_limit_cents ? 'bad' : 'neutral' },
+                  { label: isCurrent ? t('Fechamento no ritmo atual') : t('Fechamento do mês'), value: formatCents(isCurrent ? endTotal : rep.total_spent_cents), hint: isCurrent ? t('{pct}% do teto · sem contas fixas que ainda vão cair', { pct: usedPercent(endTotal, rep.total_limit_cents) }) : t('realizado'), tone: (isCurrent ? endTotal : rep.total_spent_cents) > rep.total_limit_cents ? 'bad' : 'neutral' },
                   { label: t('Categorias fora do ritmo'), value: isCurrent ? overPace : '—', hint: isCurrent ? t('devem passar do teto se nada mudar') : t('só no mês corrente'), tone: overPace ? 'warn' : 'neutral' },
                 ]} />
               )}
@@ -216,7 +216,7 @@ export const Budgets: FC = () => {
                 <dl className="ix-formulas">
                   <Formula term={t('Consumo')} expr={t('saídas realizadas da categoria no mês ÷ teto × 100')}>{t('Calculado pela API; atenção a partir de 80%, estourado acima de 100%.')}</Formula>
                   <Formula term={t('Mês percorrido')} expr={t('dia de hoje ÷ dias do mês × 100')}>{t('A marca branca na barra. Barra à frente da marca = gastando mais rápido que o calendário.')}</Formula>
-                  <Formula term={t('Fechamento no ritmo atual')} expr={t('contas recorrentes já pagas + (gasto variável até hoje ÷ dias vividos × dias do mês)')}>{t('Regra de três só no gasto variável, para não multiplicar o aluguel. Não é um modelo: não sabe de contas com data marcada que ainda vão cair.')}</Formula>
+                  <Formula term={t('Fechamento no ritmo atual')} expr={t('contas recorrentes já pagas + (gasto variável até hoje ÷ dias vividos × dias do mês)')}>{t('Regra de três só no gasto variável, para não multiplicar o aluguel. Não é um modelo: contas recorrentes que ainda não caíram no mês ficam de fora (a projeção de caixa é que prevê essas datas).')}</Formula>
                   <Formula term={t('Média de 3 meses')} expr={t('média das saídas da categoria nos meses anteriores com movimento')}>{t('Referência para calibrar o teto; não é recomendação.')}</Formula>
                   <Formula term={t('Cabe por dia')} expr={t('(teto total − gasto) ÷ dias restantes')}>{t('Calculado pela API em centavos inteiros.')}</Formula>
                 </dl>

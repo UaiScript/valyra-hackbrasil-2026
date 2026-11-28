@@ -58,3 +58,11 @@ test('rótulos das evidências da IA saem em inglês', () => {
 test('texto sem tradução continua em português, nunca vazio', () => {
   assert.equal(translate('Supermercado Pão de Açúcar'), 'Supermercado Pão de Açúcar');
 });
+
+test('frases das previsões montadas pela API saem em inglês, com a dica da regra', () => {
+  assert.equal(
+    translate('No cenário central o IPCA em 12 meses fica em 4,3%, entre 3,9% e 4,8% em 8 de cada 10 cenários. Chance de passar do teto da meta: 35%. Para o seu orçamento: mantenha os tetos atuais e acompanhe o mercado.'),
+    'In the central scenario, 12-month IPCA ends at 4.3%, between 3.9% and 4.8% in 8 in 10 scenarios. Chance of exceeding the target ceiling: 35%. For your budget: keep your current caps and watch groceries.',
+  );
+  assert.equal(translate('variação nos últimos 21 pregões'), 'change over the last 21 trading sessions');
+});

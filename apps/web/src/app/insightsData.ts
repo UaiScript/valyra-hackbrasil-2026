@@ -46,7 +46,10 @@ export function useMonthHistory(month: string | undefined, count: number, accoun
   return useApi<SummaryOut[]>(async (signal) => {
     if (!month) return new Promise<never>(() => {});
     const months = Array.from({ length: count }, (_, i) => shiftMonth(month, i - count));
-    const all = await Promise.all(months.map((m) => api.getSummary({ month: m, account_id: accountId || undefined }, signal)));
+    // Um mês que falhar sai do histórico sem derrubar os outros; o cache do cliente evita repetir GETs.
+    const settled = await Promise.allSettled(months.map((m) => api.getSummary({ month: m, account_id: accountId || undefined }, signal)));
+    if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+    const all = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
     const first = all.findIndex((s) => s.categories.length > 0);
     return first < 0 ? [] : all.slice(first);
   }, [month, count, accountId]);
