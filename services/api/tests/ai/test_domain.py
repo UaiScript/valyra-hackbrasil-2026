@@ -74,7 +74,21 @@ def test_nao_aceita_numero_data_moeda_sinal_escala_ou_unidade_trocados(answer):
         build_explain_response(context(), payload(answer))
 
 
-@pytest.mark.parametrize("answer", ["Saldo zero.", "São cinco mil reais.", "O saldo dobrou."])
+def test_resposta_em_ingles_usa_os_separadores_do_ingles():
+    # Seletor EN: o valor continua em BRL, escrito como R$ 5,000.00 no texto em inglês.
+    answer = "The reference balance is R$ 5,000.00 as of 2026-11-01."
+    result = build_explain_response(context(), payload(answer, limitations=[]), "en")
+    assert result.answer == answer
+    with pytest.raises(UnsupportedClaimError):
+        build_explain_response(context(), payload("Balance: R$ 5.000,00.", limitations=[]), "en")
+    with pytest.raises(UnsupportedClaimError):
+        build_explain_response(context(), payload("Balance: R$ 5,000.01.", limitations=[]), "en")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["Saldo zero.", "São cinco mil reais.", "O saldo dobrou.", "It doubled.", "Two thousand."],
+)
 def test_quantidades_por_extenso_nao_sao_conversoes_permitidas(answer):
     with pytest.raises(UnsupportedClaimError):
         build_explain_response(context(), payload(answer))

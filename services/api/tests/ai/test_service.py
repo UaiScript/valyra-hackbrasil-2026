@@ -229,6 +229,18 @@ def test_saldo_incompativel_ou_futuro_e_omitido_com_limitacao(finance, field, va
     client.assert_not_called()
 
 
+def test_insuficiencia_deterministica_segue_o_idioma_pedido(finance):
+    finance.account.balance_cents = 2**63 - 1
+    client = Mock()
+    body = request().model_dump() | {"language": "en"}
+    result = service.explain_for_account(
+        finance.session, USER_ID, ExplainRequest(**body), client=client, clock=clock()
+    )
+    assert result.answer.startswith("There is not enough evidence")
+    assert "No eligible evidence was available for this explanation." in result.limitations
+    client.assert_not_called()
+
+
 def test_saldo_zero_informado_e_diferente_de_ausencia_de_dados(finance):
     finance.account.balance_cents = 0
     client = Mock(return_value=reply("Referência de R$ 0,00.", ("account_reference_balance",)))

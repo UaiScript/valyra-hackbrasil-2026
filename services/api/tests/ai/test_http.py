@@ -301,7 +301,8 @@ def test_openapi_expoe_contrato_publico_e_envelope_real(app):
     operation = spec["paths"][URL]["post"]
     assert operation["operationId"] == "ai_explain"
     schemas = spec["components"]["schemas"]
-    assert set(schemas["ExplainRequest"]["properties"]) == {"question", "account_id"}
+    assert set(schemas["ExplainRequest"]["properties"]) == {"question", "account_id", "language"}
+    assert schemas["ExplainRequest"]["required"] == ["question", "account_id"]
     assert schemas["ExplainRequest"]["additionalProperties"] is False
     assert set(schemas["ExplainResponse"]["properties"]) == {
         "answer",

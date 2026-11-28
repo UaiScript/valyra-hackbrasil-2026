@@ -159,6 +159,7 @@ export type EvidencePeriod = {
 /** Entrada HTTP: contexto e identidade do usuário não vêm do navegador. */
 export type ExplainRequest = {
   /** uuid */ account_id: string;
+  language?: "pt" | "en";
   question: string;
 };
 

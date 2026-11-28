@@ -79,6 +79,15 @@ _UNSAFE_MONEY = (
 )
 _AFTER_CUTOFF = "Há registros posteriores ao corte e omitidos deste contexto."
 _EMPTY_CONTEXT = "Não foram disponibilizadas evidências elegíveis para esta explicação."
+# Resposta determinística de contexto vazio, no idioma pedido (não passa pelo LLM).
+_EMPTY_ANSWER = {
+    "pt": "Não há evidências suficientes neste contexto para explicar a situação financeira.",
+    "en": "There is not enough evidence in this context to explain the financial situation.",
+}
+_EMPTY_LIMITATION = {
+    "pt": _EMPTY_CONTEXT,
+    "en": "No eligible evidence was available for this explanation.",
+}
 _PROMPT_TRIMMED = "Contexto parcial: evidências omitidas para respeitar o limite de tamanho."
 _HISTORY_TRIMMED = "Parte do histórico de conversa foi omitida pelo limite de tamanho."
 
@@ -171,7 +180,12 @@ def _bounded_request(request: LLMRequest) -> LLMRequest:
         context = EvidenceContext.model_validate(
             context.model_dump() | {"evidences": items, "limitations": limitations}
         )
-        request = LLMRequest(question=request.question, context_data=context, history=history)
+        request = LLMRequest(
+            question=request.question,
+            context_data=context,
+            history=history,
+            language=request.language,
+        )
 
 
 def explain_with_context(
@@ -192,6 +206,7 @@ def explain_with_context(
         question=request.question,
         context_data=_snapshot(original),
         history=list(history),
+        language=request.language,
     )
     if original.evidences:
         llm_request = _bounded_request(llm_request)
@@ -199,19 +214,17 @@ def explain_with_context(
     if not original.evidences:
         # Ausência de dados tem resposta determinística; não pagar ao LLM para inferir zero.
         result = LLMPayload(
-            answer=(
-                "Não há evidências suficientes neste contexto para explicar a situação financeira."
-            ),
+            answer=_EMPTY_ANSWER[request.language],
             evidence_ids=[],
             uncertainty="alta",
-            limitations=[_EMPTY_CONTEXT],
+            limitations=[_EMPTY_LIMITATION[request.language]],
         )
     else:
         invoke = llm_client.call_llm if client is None else client
         result = invoke(llm_request)
         if not isinstance(result, LLMPayload):
             raise llm_client.LLMParseError("Cliente retornou uma resposta fora do contrato IA")
-    return build_explain_response(original, result)
+    return build_explain_response(original, result, request.language)
 
 
 def _money(value: int, limitations: list[str]) -> MoneyValue | None:
