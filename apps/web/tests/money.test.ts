@@ -66,3 +66,22 @@ test('compareDecimal compara texto decimal sem float', () => {
   assert.equal(compareDecimal('15.00', '15'), 0);
   assert.equal(compareDecimal('-0', '0'), 0);
 });
+
+test('em inglês a moeda continua BRL e só a escrita muda', async () => {
+  const money = await import('../src/app/money.ts');
+  money.setFormatLanguage('en');
+  try {
+    assert.equal(money.formatCents(123456789), 'R$ 1,234,567.89');
+    assert.equal(money.formatCents(-12990), '-R$ 129.90');
+    assert.equal(money.parseReaisToCents('1,234.56'), 123456);
+    assert.equal(money.centsToInput(421050), '4210.50');
+    assert.equal(money.formatIsoDate('2026-11-09'), '11/09/2026');
+    assert.equal(money.formatMonth('2026-10'), 'October 2026');
+    assert.equal(money.formatShortDate('2026-11-09'), 'Nov 9');
+    assert.equal(money.formatDecimal('-1234.5'), '-1,234.5');
+    assert.equal(money.formatScore('0.8125'), '0.81');
+  } finally {
+    money.setFormatLanguage('pt');
+  }
+  assert.equal(money.formatCents(123456), 'R$ 1.234,56');
+});

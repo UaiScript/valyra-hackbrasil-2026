@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FC, PointerEvent } from 'react';
 import type { ProjectionOut } from '../lib/api/schema';
 import { formatCents, formatShortDate } from './money';
+import { t as tr } from './i18n';
 
 // Os valores chegam em centavos inteiros. Converter para pixels usa ponto flutuante,
 // mas só para desenhar: nenhum número exibido sai dessa conta (rótulos usam formatCents).
@@ -31,8 +32,8 @@ function niceStep(rangeCents: number, maxTicks: number): number {
   }
 }
 
-/** Rótulo de eixo sem centavos: ticks são múltiplos de R$ 1, então ",00" é exato. */
-const axisLabel = (cents: number) => formatCents(cents).replace(/,00$/, '');
+/** Rótulo de eixo sem centavos: ticks são múltiplos de R$ 1, então ",00" (".00" em inglês) é exato. */
+const axisLabel = (cents: number) => formatCents(cents).replace(/[,.]00$/, '');
 
 type Point = { date: string; balance: number; variable: number; recurrences: ProjectionOut['items'][number]['recurrences'] };
 
@@ -76,7 +77,7 @@ export const ProjectionChart: FC<{ projection: ProjectionOut; height?: number; c
   }
 
   const active = hover !== null ? points[hover] : null;
-  const summary = `Projeção de ${projection.days} dias: começa em ${formatCents(projection.start_balance_cents)} hoje e chega ao menor saldo, ${formatCents(projection.min_balance_cents)}, em ${formatShortDate(projection.min_balance_date)}.`;
+  const summary = tr('Projeção de {days} dias: começa em {start} hoje e chega ao menor saldo, {min}, em {date}.', { days: projection.days, start: formatCents(projection.start_balance_cents), min: formatCents(projection.min_balance_cents), date: formatShortDate(projection.min_balance_date) });
 
   return (
     <figure ref={figureRef} className={`vx-chart${compact ? ' vx-chart--compact' : ''}${goesNegative ? ' vx-chart--negative' : ''}`}>
@@ -118,7 +119,7 @@ export const ProjectionChart: FC<{ projection: ProjectionOut; height?: number; c
             <circle cx={x(minIndex)} cy={y(points[minIndex].balance)} r={compact ? 4 : 6} />
             {!compact && (
               <text x={x(minIndex)} y={y(points[minIndex].balance)} dy={y(points[minIndex].balance) > height - pad.bottom - 24 ? -14 : 22} textAnchor={minIndex > points.length * 0.8 ? 'end' : 'middle'}>
-                Menor saldo: {formatCents(points[minIndex].balance)}
+                {tr('Menor saldo: {value}', { value: formatCents(points[minIndex].balance) })}
               </text>
             )}
           </g>
@@ -126,7 +127,7 @@ export const ProjectionChart: FC<{ projection: ProjectionOut; height?: number; c
 
         {!compact && (
           <g className="vx-chart__axis">
-            <text x={x(0)} y={height - 8}>Hoje</text>
+            <text x={x(0)} y={height - 8}>{tr('Hoje')}</text>
             <text x={W - pad.right} y={height - 8} textAnchor="end">{formatShortDate(points[points.length - 1].date)}</text>
           </g>
         )}
@@ -141,12 +142,12 @@ export const ProjectionChart: FC<{ projection: ProjectionOut; height?: number; c
 
       {active && hover !== null && (
         <div className="vx-chart__tip" style={{ left: `${(x(hover) / W) * 100}%` }} role="status">
-          <strong>{hover === 0 ? 'Hoje' : formatShortDate(active.date)}</strong>
+          <strong>{hover === 0 ? tr('Hoje') : formatShortDate(active.date)}</strong>
           <span className="vx-chart__tip-balance">{formatCents(active.balance)}</span>
           {active.recurrences.map((r, i) => (
-            <span key={i} className="vx-chart__tip-row">{r.description}<em>{formatCents(r.amount_cents)}</em></span>
+            <span key={i} className="vx-chart__tip-row">{tr(r.description)}<em>{formatCents(r.amount_cents)}</em></span>
           ))}
-          {hover > 0 && <span className="vx-chart__tip-row vx-chart__tip-row--muted">Gasto variável<em>{formatCents(active.variable)}</em></span>}
+          {hover > 0 && <span className="vx-chart__tip-row vx-chart__tip-row--muted">{tr('Gasto variável')}<em>{formatCents(active.variable)}</em></span>}
         </div>
       )}
     </figure>

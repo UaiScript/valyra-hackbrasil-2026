@@ -14,6 +14,8 @@ import { ProfileMenu } from './ProfileUI';
 import { ProfileProvider, useProfile } from './useProfile';
 import { ChatPanel, ValyraChatProvider, questionFromHref, useValyraChat } from './ValyraChat';
 import { AlertsPopover } from './AlertsPopover';
+import { I18nProvider, t, useI18n } from './i18n';
+import { LanguageSwitch } from './LanguageSwitch';
 import './cockpit.css';
 import './app.css';
 
@@ -48,6 +50,7 @@ function usePrefetchPages() {
   }, []);
 }
 
+// label fica em português e passa por t() na renderização (seletor PT/EN).
 type NavItem = { route: AppRoute; label: string; icon: typeof LayoutDashboard };
 
 // Agrupado pelos módulos da landing, com os mesmos nomes: a navegação mostra que as telas
@@ -97,7 +100,7 @@ const ApiStatus: FC<{ route: AppRoute }> = ({ route }) => {
   const known = state.status === 'loading' ? state.data : state.status === 'success' ? state.data : undefined;
   const shownOk = state.status === 'loading' ? known?.status === 'ok' : ok;
   const pending = state.status === 'loading' && known === undefined;
-  const label = pending ? 'Verificando API…' : shownOk ? 'API conectada' : 'API indisponível, tentando de novo';
+  const label = pending ? t('Verificando API…') : shownOk ? t('API conectada') : t('API indisponível, tentando de novo');
   return (
     <span className={`app-health app-health--${pending ? 'pending' : shownOk ? 'ok' : 'down'}`} role="status">
       <span className="app-health__dot" aria-hidden="true" /><span className="app-health__label">{label}</span>
@@ -116,7 +119,7 @@ function useNewAlertCount(route: AppRoute): number {
 }
 
 export default function FinanceApp() {
-  return <ProfileProvider><ProfileShell /></ProfileProvider>;
+  return <I18nProvider><ProfileProvider><ProfileShell /></ProfileProvider></I18nProvider>;
 }
 
 /**
@@ -149,13 +152,18 @@ function Shell() {
   const { openPanel } = useValyraChat();
   const closeAlerts = useCallback(() => setAlertsOpen(false), []);
   const current = NAV.find((n) => n.route === route)!;
+  // Assina o idioma: trocar PT/EN re-renderiza o app inteiro com os textos novos.
+  useI18n();
+  const currentLabel = t(current.label);
   const newAlerts = useNewAlertCount(route);
   usePrefetchPages();
   const Page = route === 'overview' ? null : PAGES[route];
 
+  // O atributo lang do documento fica com o I18nProvider; aqui só o título da aba.
   useEffect(() => {
-    document.documentElement.lang = 'pt-BR';
-    document.title = `${current.label} · Valyra`;
+    document.title = `${currentLabel} · Valyra`;
+  }, [currentLabel]);
+  useEffect(() => {
     setMenuOpen(false);
     setAlertsOpen(false);
   }, [current.label]);
@@ -204,71 +212,75 @@ function Shell() {
 
   return (
     <div className={`app-shell cx${navWide ? ' cx--nav-wide' : ''}`}>
-      <aside className={`app-sidebar${menuOpen ? ' app-sidebar--open' : ''}`} aria-label="Módulos">
-        <a href={ROUTES.overview} className="cx-brand" aria-label="Valyra — central">
+      <aside className={`app-sidebar${menuOpen ? ' app-sidebar--open' : ''}`} aria-label={t('Módulos')}>
+        <a href={ROUTES.overview} className="cx-brand" aria-label={t('Valyra — central')}>
           <span className="cx-brand__mark" aria-hidden="true"><LogoMark size={30} /></span>
-          <span className="cx-brand__text"><b>Valyra</b><small>Inteligência financeira</small></span>
+          <span className="cx-brand__text"><b>Valyra</b><small>{t('Inteligência financeira')}</small></span>
         </a>
         <nav className="cx-nav">
           {groups.map((group, index) => (
             <div key={group.module} className={`cx-nav__group cx-nav__group--${group.module}`}>
-              <span className="cx-nav__title"><ModuleBadge id={group.module} compact />{chosen && index === 0 && <span className="cx-nav__focus" title={`Foco do perfil ${profile.name}`}>Foco</span>}</span>
-              {group.items.map(({ route: r, label, icon: Icon }) => (
+              <span className="cx-nav__title"><ModuleBadge id={group.module} compact />{chosen && index === 0 && <span className="cx-nav__focus" title={t('Foco do perfil {name}', { name: t(profile.name) })}>{t('Foco')}</span>}</span>
+              {group.items.map(({ route: r, label: ptLabel, icon: Icon }) => {
+                const label = t(ptLabel);
+                return (
                 <a key={r} href={ROUTES[r]} aria-current={r === route ? 'page' : undefined} data-tip={`${MODULES[group.module].title} · ${label}`}>
                   <Icon size={19} aria-hidden="true" /><span className="cx-nav__label">{label}</span>
-                  {r === 'alerts' && newAlerts > 0 && <span className="app-nav__count" aria-label={`${newAlerts} novos`}>{newAlerts}</span>}
+                  {r === 'alerts' && newAlerts > 0 && <span className="app-nav__count" aria-label={t('{n} novos', { n: newAlerts })}>{newAlerts}</span>}
                 </a>
-              ))}
+                );
+              })}
             </div>
           ))}
         </nav>
         <div className="cx-sidebar__foot">
-          <button type="button" className="app-nav__back cx-nav-toggle" aria-pressed={navWide} data-tip={navWide ? 'Recolher menu' : 'Expandir menu'}
+          <button type="button" className="app-nav__back cx-nav-toggle" aria-pressed={navWide} data-tip={navWide ? t('Recolher menu') : t('Expandir menu')}
             onClick={() => setNavWide((w) => { writeNavWide(!w); return !w; })}>
             {navWide ? <PanelLeftClose size={18} aria-hidden="true" /> : <PanelLeftOpen size={18} aria-hidden="true" />}
-            <span className="cx-nav__label">{navWide ? 'Recolher menu' : 'Expandir menu'}</span>
+            <span className="cx-nav__label">{navWide ? t('Recolher menu') : t('Expandir menu')}</span>
           </button>
-          <a className="app-nav__back" href="#top" data-tip="Voltar à landing"><ArrowLeft size={18} aria-hidden="true" /><span className="cx-nav__label">Voltar à landing</span></a>
+          <a className="app-nav__back" href="#top" data-tip={t('Voltar à landing')}><ArrowLeft size={18} aria-hidden="true" /><span className="cx-nav__label">{t('Voltar à landing')}</span></a>
         </div>
       </aside>
       <div className="app-main">
         <header className="app-header cx-header">
-          <button type="button" className="app-menu-toggle button button--ghost button--sm" aria-expanded={menuOpen} aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'} onClick={() => setMenuOpen((o) => !o)}>
+          <button type="button" className="app-menu-toggle button button--ghost button--sm" aria-expanded={menuOpen} aria-label={menuOpen ? t('Fechar menu') : t('Abrir menu')} onClick={() => setMenuOpen((o) => !o)}>
             {menuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
           <div className="cx-header__title">
             <span className="cx-crumb"><ModuleBadge id={current.module} /></span>
-            <h1>{current.label}</h1>
+            <h1>{currentLabel}</h1>
           </div>
-          <a className="cx-command" href={ROUTES.ai} aria-label="Pergunte ao Valyra (Ctrl+K)">
+          <a className="cx-command" href={ROUTES.ai} aria-label={t('Pergunte ao Valyra (Ctrl+K)')}>
             <Sparkles size={15} aria-hidden="true" />
-            <span>Pergunte sobre seu dinheiro…</span>
+            <span>{t('Pergunte sobre seu dinheiro…')}</span>
             <kbd><Command size={11} aria-hidden="true" />K</kbd>
           </a>
           <ApiStatus route={route} />
           <div className="cx-alerts-anchor">
             <button type="button" className="cx-icon-link" data-alerts-trigger aria-expanded={alertsOpen} aria-haspopup="dialog"
-              aria-label={newAlerts ? `Alertas, ${newAlerts} novos` : 'Alertas'} onClick={() => setAlertsOpen((o) => !o)}>
+              aria-label={newAlerts ? t('Alertas, {n} novos', { n: newAlerts }) : t('Alertas')} onClick={() => setAlertsOpen((o) => !o)}>
               <Bell size={18} aria-hidden="true" />{newAlerts > 0 && <span className="cx-icon-link__dot" aria-hidden="true" />}
             </button>
             <AlertsPopover open={alertsOpen} onClose={closeAlerts} />
           </div>
+          <LanguageSwitch />
           <ProfileMenu />
         </header>
         <main className="app-content" id="main">
           {Page ? (
-            <Suspense fallback={<div className="cx-page-loading" role="status" aria-label="Carregando tela" />}>
+            <Suspense fallback={<div className="cx-page-loading" role="status" aria-label={t('Carregando tela')} />}>
               <Page />
             </Suspense>
           ) : <Overview />}
           <p className="cx-footnote" role="note">
             {route === 'alpha'
-              ? 'Dados públicos do Banco Central, da brapi.dev e da Open-Meteo, com fonte e instante de coleta. Contexto econômico, não recomendação de investimento.'
+              ? t('Dados públicos do Banco Central, da brapi.dev e da Open-Meteo, com fonte e instante de coleta. Contexto econômico, não recomendação de investimento.')
               : route === 'news'
-              ? 'Manchetes da Agência Brasil, do Banco Central e do IBGE, com fonte e data e link para a matéria original. Contexto, não recomendação de investimento.'
+              ? t('Manchetes da Agência Brasil, do Banco Central e do IBGE, com fonte e data e link para a matéria original. Contexto, não recomendação de investimento.')
               : chosen
-                ? `Ambiente de demonstração: cliente fictício do perfil ${profile.name}, com extrato sintético, sem login. Todo número vem de um cálculo auditável da API.`
-                : 'Ambiente de demonstração: usuário demo e dados sintéticos, sem login. Todo número vem de um cálculo auditável da API.'}
+                ? t('Ambiente de demonstração: cliente fictício do perfil {name}, com extrato sintético, sem login. Todo número vem de um cálculo auditável da API.', { name: t(profile.name) })
+                : t('Ambiente de demonstração: usuário demo e dados sintéticos, sem login. Todo número vem de um cálculo auditável da API.')}
           </p>
         </main>
       </div>

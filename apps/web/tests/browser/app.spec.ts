@@ -677,3 +677,49 @@ test('menu lateral expande com os nomes e lembra a escolha', async ({ page, isMo
   await expect(page.getByRole('button', { name: 'Recolher menu' })).toHaveAttribute('aria-pressed', 'true');
   await expect(label).toBeInViewport();
 });
+
+test('seletor PT/EN traduz o app, mantém BRL e pede a resposta da IA em inglês', async ({ page }) => {
+  await mockApi(page);
+  let explainBody: Record<string, unknown> | null = null;
+  await page.route('**/api/v1/ai/explain', (route) => {
+    explainBody = JSON.parse(route.request().postData() ?? '{}');
+    return json(route, { answer: 'Your reference balance is R$ 5,000.00.', as_of: '2026-11-07T12:00:00Z', evidences: [], uncertainty: 'alta', limitations: ['Há registros posteriores ao corte e omitidos deste contexto.'] });
+  });
+  await page.goto('/#/app');
+  await expect(page.getByRole('heading', { level: 1, name: 'Central' })).toBeVisible();
+  const picker = page.getByRole('group', { name: 'Idioma · Language' });
+  await expect(picker.getByRole('button', { name: 'Português (Brasil)' })).toHaveAttribute('aria-pressed', 'true');
+
+  await picker.getByRole('button', { name: 'English' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Hub' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
+  // Moeda continua BRL; só separadores e datas seguem o inglês.
+  await expect(page.getByText('R$ 4,870.10', { exact: true })).toBeVisible();
+  await expect(page.getByText('Realized balance · 11/07/2026')).toBeVisible();
+  await expect(page.getByText('24 days left · 90% used')).toBeVisible();
+
+  // A escolha sobrevive à recarga e vale para a IA: a pergunta sai com language=en.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Hub' })).toBeVisible();
+  await page.goto('/#/app/valyra-ai');
+  await page.getByLabel('Your question').fill('How is my balance?');
+  await page.getByRole('button', { name: 'Send question' }).click();
+  await expect(page.getByText('Your reference balance is R$ 5,000.00.')).toBeVisible();
+  await expect(page.getByText('There are records after the cutoff, omitted from this context.')).toBeVisible();
+  await expect(page.getByText('High uncertainty')).toBeVisible();
+  expect(explainBody).toMatchObject({ question: 'How is my balance?', language: 'en' });
+
+  // Volta ao português, o padrão.
+  await page.getByRole('group', { name: 'Idioma · Language' }).getByRole('button', { name: 'Português (Brasil)' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Pergunte ao Valyra' })).toBeVisible();
+});
+
+test('radar e relatório traduzem textos montados pela API', async ({ page }) => {
+  await mockApi(page);
+  await page.addInitScript(() => localStorage.setItem('valyra_lang', 'en'));
+  await page.goto('/#/app/alpha');
+  await expect(page.getByRole('heading', { level: 1, name: 'Economic radar' })).toBeVisible();
+  await expect(page.getByText('soybeans and corn').first()).toBeVisible();
+  await page.goto('/#/app/alpha/semana');
+  await expect(page.getByRole('heading', { name: 'Your week in the news' })).toBeVisible();
+});

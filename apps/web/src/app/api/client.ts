@@ -25,6 +25,7 @@ import type {
   WeeklyNewsOut,
   TransactionOut,
 } from '../../lib/api/schema';
+import { t } from '../i18n';
 
 const BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
@@ -82,14 +83,14 @@ async function send<T>(method: string, url: string, init: { json?: unknown; body
     });
   } catch (error) {
     if ((error as Error).name === 'AbortError') throw error;
-    throw new ApiError(0, 'NETWORK_ERROR', 'Não foi possível falar com a API. Ela está rodando?');
+    throw new ApiError(0, 'NETWORK_ERROR', t('Não foi possível falar com a API. Ela está rodando?'));
   }
   const text = await response.text();
   const data: unknown = text ? safeJson(text) : null;
   if (!response.ok) {
     const envelope = data as Partial<ErrorResponse> | null;
     const err = envelope?.error;
-    throw new ApiError(response.status, err?.code ?? 'HTTP_ERROR', err?.message ?? `Erro HTTP ${response.status}`, err?.details ?? {});
+    throw new ApiError(response.status, err?.code ?? 'HTTP_ERROR', err?.message ?? t('Erro HTTP {status}', { status: response.status }), err?.details ?? {});
   }
   return data as T;
 }
@@ -222,7 +223,7 @@ export const api = {
     request<AlertOut>('PATCH', `/api/v1/alerts/${id(alertId)}`, { json: { status: 'read' } }),
 };
 
-/** Mensagens em português para códigos conhecidos do backend; demais usam a mensagem da API. */
+/** Mensagens para códigos conhecidos do backend (traduzidas por t); demais usam a mensagem da API. */
 const MESSAGES: Record<string, string> = {
   FILE_TOO_LARGE: 'O arquivo passa do limite de 1 MiB.',
   CSV_ENCODING: 'O arquivo precisa estar em UTF-8.',
@@ -238,6 +239,6 @@ const MESSAGES: Record<string, string> = {
 };
 
 export function describeError(error: unknown): string {
-  if (error instanceof ApiError) return MESSAGES[error.code] ?? error.message;
-  return 'Algo deu errado. Tente novamente.';
+  if (error instanceof ApiError) return t(MESSAGES[error.code] ?? error.message);
+  return t('Algo deu errado. Tente novamente.');
 }

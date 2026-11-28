@@ -8,6 +8,7 @@ import type { TickerMode } from './profiles';
 import { TICKER_MODES } from './profiles';
 import { useApi } from './useApi';
 import { useProfile } from './useProfile';
+import { t as tr, useI18n } from './i18n';
 
 /*
  * Faixa do topo da Central, personalizável: bolsa (brapi + juros do Banco Central),
@@ -19,6 +20,7 @@ import { useProfile } from './useProfile';
 type Tone = 'up' | 'down' | 'flat' | 'dry' | 'wet';
 type Item = { key: string; label: string; value: string; note?: string; tone: Tone; href?: string };
 
+// Textos em português passam por tr() na renderização (seletor PT/EN).
 const MODE_META: Record<TickerMode, { label: string; Icon: typeof Newspaper; aria: string }> = {
   bolsa: { label: 'Bolsa', Icon: CandlestickChart, aria: 'Bolsa e juros: variação do dia das ações do radar, Selic, CDI e IPCA' },
   manchetes: { label: 'Manchetes', Icon: Newspaper, aria: 'Manchetes da semana sobre economia' },
@@ -34,13 +36,13 @@ const arrow = (t: Tone) => (t === 'up' ? '▲' : t === 'down' ? '▼' : '■');
 export function stockItems(r: RadarOut): Item[] {
   const stocks = r.indicators.filter((i) => i.theme === 'acoes').map((i): Item => {
     const t = signTone(i.latest.value);
-    return { key: i.key, label: i.title.split(':')[0], value: `${arrow(t)} ${formatDecimal(i.latest.value)}%`,
+    return { key: i.key, label: tr(i.title).split(':')[0], value: `${arrow(t)} ${formatDecimal(i.latest.value)}%`,
       // Data da cotação sempre visível: em fim de semana, feriado ou coleta parada, o
       // último pregão pode ser de dias atrás, e "no dia" sozinho afirmaria uma recência falsa.
-      note: `pregão de ${formatShortDate(i.latest.observation_date)}`, tone: t };
+      note: tr('pregão de {date}', { date: formatShortDate(i.latest.observation_date) }), tone: t };
   });
   const macro = r.indicators.filter((i) => i.theme === 'juros' || i.theme === 'inflacao').map((i): Item => ({
-    key: i.key, label: i.title.toUpperCase(), value: formatDecimal(i.latest.value), note: `${i.unit_label} · ${formatShortDate(i.latest.observation_date)}`, tone: 'flat',
+    key: i.key, label: tr(i.title).toUpperCase(), value: formatDecimal(i.latest.value), note: `${tr(i.unit_label)} · ${formatShortDate(i.latest.observation_date)}`, tone: 'flat',
   }));
   return [...stocks, ...macro];
 }
@@ -51,13 +53,13 @@ export function climateItems(r: RadarOut): Item[] {
     // Sem região não há como parear com segurança: mostra só os milímetros.
     const slug = rain.region?.slug;
     const anomaly = slug ? r.indicators.find((i) => i.theme === 'clima' && i.unit === '%' && i.region?.slug === slug) : undefined;
-    const until = `até ${formatShortDate(rain.latest.observation_date)}`;
+    const until = tr('até {date}', { date: formatShortDate(rain.latest.observation_date) });
     const c = anomaly ? compareDecimal(anomaly.latest.value, '0') : 0;
     return {
       key: rain.key,
-      label: (rain.region?.name ?? rain.title).toUpperCase(),
+      label: (rain.region?.name ?? tr(rain.title)).toUpperCase(),
       value: `${formatDecimal(rain.latest.value)} mm`,
-      note: anomaly ? `${c < 0 ? '▼' : c > 0 ? '▲' : '■'} ${formatDecimal(anomaly.latest.value.replace('-', ''))}% ${c < 0 ? 'abaixo' : 'acima'} da média · ${until}` : `em 30 dias · ${until}`,
+      note: anomaly ? `${c < 0 ? '▼' : c > 0 ? '▲' : '■'} ${tr(c < 0 ? '{pct}% abaixo da média' : '{pct}% acima da média', { pct: formatDecimal(anomaly.latest.value.replace('-', '')) })} · ${until}` : `${tr('em 30 dias')} · ${until}`,
       tone: c < 0 ? 'dry' : c > 0 ? 'wet' : 'flat',
     };
   });
@@ -107,9 +109,10 @@ function useVisible<T extends Element>() {
 }
 
 const ModeSwitch: FC<{ mode: TickerMode; onChange: (m: TickerMode) => void }> = ({ mode, onChange }) => (
-  <div className="cx-ticker__modes" role="group" aria-label="O que a faixa mostra">
+  <div className="cx-ticker__modes" role="group" aria-label={tr('O que a faixa mostra')}>
     {TICKER_MODES.map((m) => {
-      const { label, Icon } = MODE_META[m];
+      const { Icon } = MODE_META[m];
+      const label = tr(MODE_META[m].label);
       return (
         <button key={m} type="button" className="cx-ticker__mode" aria-pressed={m === mode} title={label} onClick={() => onChange(m)}>
           <Icon size={14} aria-hidden="true" /><span>{label}</span>
@@ -135,7 +138,7 @@ const Track: FC<{ items: Item[]; mode: TickerMode }> = ({ items, mode }) => {
           ? <a key={it.key} className={cls} href={it.href} target="_blank" rel="noreferrer" tabIndex={copy ? -1 : undefined}>{body}</a>
           : <span key={it.key} className={cls}>{body}</span>;
       })}
-      <span className="cx-ticker__source">Fonte: {SOURCE_NOTE[mode]}</span>
+      <span className="cx-ticker__source">{tr('Fonte: {source}', { source: tr(SOURCE_NOTE[mode]) })}</span>
     </div>
   );
   // Poucos itens não enchem a faixa: o laço fica curto e a velocidade acompanha o tamanho.
@@ -155,6 +158,8 @@ const Feed: FC<{ mode: TickerMode }> = ({ mode }) => {
   const radar = useApi((s) => (mode === 'manchetes' ? Promise.resolve(undefined) : api.getAlphaRadar(undefined, s)), [mode === 'manchetes']);
   const news = useApi((s) => (mode === 'manchetes' ? api.getWeeklyNews(undefined, s) : Promise.resolve(undefined)), [mode === 'manchetes']);
   const state = mode === 'manchetes' ? news.state : radar.state;
+  // O idioma entra nas dependências: rótulos e datas da faixa são montados aqui.
+  const { lang } = useI18n();
   const items = useMemo(() => {
     // Faixa decorativa: resposta parcial ou API antiga só esvazia a faixa, nunca derruba a Central.
     try {
@@ -164,13 +169,13 @@ const Feed: FC<{ mode: TickerMode }> = ({ mode }) => {
     } catch {
       return [];
     }
-  }, [mode, radar.state.data, news.state.data]);
+  }, [mode, radar.state.data, news.state.data, lang]);
 
   if (items === null) {
-    return <div className="cx-ticker__viewport cx-ticker__viewport--static"><span className="cx-ticker__status">{state.status === 'error' ? 'Faixa indisponível agora; o radar volta na próxima checagem.' : 'Carregando…'}</span></div>;
+    return <div className="cx-ticker__viewport cx-ticker__viewport--static"><span className="cx-ticker__status">{state.status === 'error' ? tr('Faixa indisponível agora; o radar volta na próxima checagem.') : tr('Carregando…')}</span></div>;
   }
   if (items.length === 0) {
-    return <div className="cx-ticker__viewport cx-ticker__viewport--static"><span className="cx-ticker__status">{EMPTY_NOTE[mode]}</span></div>;
+    return <div className="cx-ticker__viewport cx-ticker__viewport--static"><span className="cx-ticker__status">{tr(EMPTY_NOTE[mode])}</span></div>;
   }
   return <Track key={mode} items={items} mode={mode} />;
 };
@@ -180,7 +185,7 @@ export const TickerBar: FC = () => {
   // Escolher um modo com a faixa recolhida já a abre: a pessoa quer ver o que escolheu.
   const pick = (m: TickerMode) => { setTicker(m); if (tickerCollapsed) setTickerCollapsed(false); };
   return (
-    <section className={`cx-ticker cx-ticker--${ticker}${tickerCollapsed ? ' cx-ticker--collapsed' : ''}`} aria-label={MODE_META[ticker].aria}>
+    <section className={`cx-ticker cx-ticker--${ticker}${tickerCollapsed ? ' cx-ticker--collapsed' : ''}`} aria-label={tr(MODE_META[ticker].aria)}>
       <ModeSwitch mode={ticker} onChange={pick} />
       {/* Recolhida, a faixa não busca dados nem anima: some o custo, fica o atalho. */}
       {!tickerCollapsed && <Feed mode={ticker} />}
@@ -188,8 +193,8 @@ export const TickerBar: FC = () => {
         type="button"
         className="cx-ticker__toggle"
         aria-expanded={!tickerCollapsed}
-        aria-label={tickerCollapsed ? 'Mostrar a faixa' : 'Recolher a faixa'}
-        title={tickerCollapsed ? 'Mostrar a faixa' : 'Recolher a faixa'}
+        aria-label={tickerCollapsed ? tr('Mostrar a faixa') : tr('Recolher a faixa')}
+        title={tickerCollapsed ? tr('Mostrar a faixa') : tr('Recolher a faixa')}
         onClick={() => setTickerCollapsed(!tickerCollapsed)}
       >
         {tickerCollapsed ? <ChevronsRight size={15} aria-hidden="true" /> : <ChevronsLeft size={15} aria-hidden="true" />}

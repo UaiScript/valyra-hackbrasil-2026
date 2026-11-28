@@ -10,6 +10,7 @@ import { compareDecimal, formatDecimal, formatIsoDate, formatInstant, formatMont
 import { Async, Card, Empty } from '../ui';
 import { useApi } from '../useApi';
 import { useProfile } from '../useProfile';
+import { t as tr } from '../i18n';
 
 /*
  * Radar do Alternative Alpha (ADR-0012). Cada número mostra a fonte, a data de referência,
@@ -36,7 +37,13 @@ const THEMES: { id: Filter; label: string; Icon: typeof Landmark }[] = [
   { id: 'acoes', label: 'Ações', Icon: LineChart },
   { id: 'clima', label: 'Clima', Icon: CloudRain },
 ];
-const THEME_LABEL: Record<Theme, string> = { juros: 'Juros', inflacao: 'Inflação', acoes: 'Ações', clima: 'Clima' };
+// Getters: lidos na renderização, já no idioma do seletor PT/EN.
+const THEME_LABEL: Record<Theme, string> = {
+  get juros() { return tr('Juros'); },
+  get inflacao() { return tr('Inflação'); },
+  get acoes() { return tr('Ações'); },
+  get clima() { return tr('Clima'); },
+};
 
 const SELIC = 'bcb:sgs:432';
 const CDI = 'bcb:sgs:12';
@@ -67,9 +74,9 @@ function hoursSince(asOf: string, instant: string): number {
 }
 
 function ago(hours: number): string {
-  if (hours < 1) return 'há menos de 1 h';
-  if (hours < 48) return `há ${hours} h`;
-  return `há ${Math.floor(hours / 24)} dias`;
+  if (hours < 1) return tr('há menos de 1 h');
+  if (hours < 48) return tr('há {n} h', { n: hours });
+  return tr('há {n} dias', { n: Math.floor(hours / 24) });
 }
 
 /** Valores normalizados 0–100 só para o traço do gráfico. */
@@ -82,13 +89,13 @@ function shape(values: string[]): number[] {
 
 const Stamp: FC<{ p: PointOut }> = ({ p }) => (
   <p className="ax-stamp">
-    Publicado {formatInstant(p.published_at)} · coletado {formatInstant(p.ingested_at)}
-    {p.published_at_estimated && <span className="ax-flag" title="Publicação estimada de forma conservadora na carga histórica">reconstituição ilustrativa</span>}
+    {tr('Publicado {published} · coletado {ingested}', { published: formatInstant(p.published_at), ingested: formatInstant(p.ingested_at) })}
+    {p.published_at_estimated && <span className="ax-flag" title={tr('Publicação estimada de forma conservadora na carga histórica')}>{tr('reconstituição ilustrativa')}</span>}
   </p>
 );
 
 const DetailsButton: FC<{ i: IndicatorOut; onOpen: (key: string) => void }> = ({ i, onOpen }) => (
-  <button type="button" className="ax-more" onClick={() => onOpen(i.key)} aria-label={`Detalhes de ${i.title}`}>Detalhes</button>
+  <button type="button" className="ax-more" onClick={() => onOpen(i.key)} aria-label={tr('Detalhes de {title}', { title: tr(i.title) })}>{tr('Detalhes')}</button>
 );
 
 /* ---------- Pulso: o resumo de uma linha ---------- */
@@ -102,18 +109,18 @@ const Pulse: FC<{ r: RadarOut }> = ({ r }) => {
   const regions = new Set(r.indicators.filter((i) => i.theme === 'clima').map((i) => i.region?.slug)).size;
   const tile = (label: string, value: string, hint: string, t: 'up' | 'down' | 'flat' = 'flat') => (
     <div className={`ax-pulse__tile ax-pulse__tile--${t}`}>
-      <dt>{label}</dt>
+      <dt>{tr(label)}</dt>
       <dd>{value}</dd>
       <span>{hint}</span>
     </div>
   );
   return (
-    <dl className="ax-pulse" aria-label="Pulso econômico">
-      {tile('Selic meta', selic ? `${formatDecimal(selic.latest.value)}%` : '—', selic ? `ao ano · ${referenceLabel(selic, selic.latest)}` : 'sem coleta', selic ? tone(selic) : 'flat')}
-      {tile('IPCA do mês', ipca ? `${formatDecimal(ipca.latest.value)}%` : '—', ipca ? referenceLabel(ipca, ipca.latest) : 'sem coleta', ipca ? tone(ipca) : 'flat')}
-      {tile('CDI', cdi ? `${formatDecimal(cdi.latest.value)}%` : '—', cdi ? `ao dia · ${referenceLabel(cdi, cdi.latest)}` : 'sem coleta')}
-      {tile('Clima fora do padrão', regions ? `${climate} de ${regions}` : '—', regions ? 'regiões produtoras' : 'sem coleta', climate ? 'down' : 'flat')}
-      {tile('Sinais', String(r.signals.length), 'por regras versionadas')}
+    <dl className="ax-pulse" aria-label={tr('Pulso econômico')}>
+      {tile('Selic meta', selic ? `${formatDecimal(selic.latest.value)}%` : '—', selic ? `${tr('ao ano')} · ${referenceLabel(selic, selic.latest)}` : tr('sem coleta'), selic ? tone(selic) : 'flat')}
+      {tile('IPCA do mês', ipca ? `${formatDecimal(ipca.latest.value)}%` : '—', ipca ? referenceLabel(ipca, ipca.latest) : tr('sem coleta'), ipca ? tone(ipca) : 'flat')}
+      {tile('CDI', cdi ? `${formatDecimal(cdi.latest.value)}%` : '—', cdi ? `${tr('ao dia')} · ${referenceLabel(cdi, cdi.latest)}` : tr('sem coleta'))}
+      {tile('Clima fora do padrão', regions ? tr('{n} de {total}', { n: climate, total: regions }) : '—', regions ? tr('regiões produtoras') : tr('sem coleta'), climate ? 'down' : 'flat')}
+      {tile('Sinais', String(r.signals.length), tr('por regras versionadas'))}
     </dl>
   );
 };
@@ -123,15 +130,15 @@ const Pulse: FC<{ r: RadarOut }> = ({ r }) => {
 const MacroCard: FC<{ i: IndicatorOut; onOpen: (key: string) => void }> = ({ i, onOpen }) => {
   const t = tone(i);
   return (
-    <article className={`ax-card ax-card--${t}`} aria-label={i.title}>
+    <article className={`ax-card ax-card--${t}`} aria-label={tr(i.title)}>
       <header className="ax-card__head">
-        <h3>{i.title}</h3>
-        {i.previous && <span className={`ax-delta ax-delta--${t}`}>{arrow(t)} antes {formatDecimal(i.previous.value)}</span>}
+        <h3>{tr(i.title)}</h3>
+        {i.previous && <span className={`ax-delta ax-delta--${t}`}>{arrow(t)} {tr('antes')} {formatDecimal(i.previous.value)}</span>}
       </header>
-      <p className="ax-card__value"><strong>{formatDecimal(i.latest.value)}</strong><small>{i.unit_label}</small></p>
+      <p className="ax-card__value"><strong>{formatDecimal(i.latest.value)}</strong><small>{tr(i.unit_label)}</small></p>
       <Sparkline values={shape(i.history.map((h) => h.value))} width={240} height={44} className="ax-spark" />
       <footer className="ax-card__foot">
-        <span>Referência: <b>{referenceLabel(i, i.latest)}</b></span>
+        <span>{tr('Referência:')} <b>{referenceLabel(i, i.latest)}</b></span>
         <DetailsButton i={i} onOpen={onOpen} />
       </footer>
       <Stamp p={i.latest} />
@@ -145,7 +152,7 @@ const StockRows: FC<{ items: IndicatorOut[]; onOpen: (key: string) => void }> = 
       const t = signTone(i.latest.value);
       const ticker = i.title.split(':')[0];
       return (
-        <li key={i.key} className={`ax-stock ax-stock--${t}`} aria-label={i.title}>
+        <li key={i.key} className={`ax-stock ax-stock--${t}`} aria-label={tr(i.title)}>
           <span className="ax-stock__ticker">{ticker}</span>
           <Sparkline values={shape(i.history.map((h) => h.value))} width={120} height={28} className="ax-spark ax-spark--mini" />
           <span className="ax-stock__value">{arrow(t)} {formatDecimal(i.latest.value)}%</span>
@@ -176,24 +183,24 @@ const RegionCard: FC<{ rain: IndicatorOut; anomaly?: IndicatorOut; onOpen: (key:
   const value = anomaly?.latest.value;
   const t = value ? signTone(value) : 'flat';
   return (
-    <article className="ax-card ax-region" aria-label={`Clima em ${region.name}`}>
+    <article className="ax-card ax-region" aria-label={tr('Clima em {region}', { region: region.name })}>
       <header className="ax-card__head">
         <h3>{region.name}</h3>
-        <span className="ax-chip">{region.production}</span>
+        <span className="ax-chip">{tr(region.production)}</span>
       </header>
-      <p className="ax-card__value"><strong>{formatDecimal(rain.latest.value)}</strong><small>mm em 30 dias</small></p>
+      <p className="ax-card__value"><strong>{formatDecimal(rain.latest.value)}</strong><small>{tr('mm em 30 dias')}</small></p>
       {value !== undefined ? (
         <>
           <AnomalyBar value={value} />
           <p className={`ax-region__vs ax-region__vs--${t === 'down' ? 'dry' : t === 'up' ? 'wet' : 'flat'}`}>
-            {arrow(t)} {formatDecimal(value.replace('-', ''))}% {t === 'down' ? 'abaixo' : t === 'up' ? 'acima' : 'igual'} da média de 10 anos
+            {arrow(t)} {tr(t === 'down' ? '{pct}% abaixo da média de 10 anos' : t === 'up' ? '{pct}% acima da média de 10 anos' : '{pct}% igual à média de 10 anos', { pct: formatDecimal(value.replace('-', '')) })}
           </p>
         </>
       ) : (
-        <p className="ax-region__vs">Sem média comparável para esta janela.</p>
+        <p className="ax-region__vs">{tr('Sem média comparável para esta janela.')}</p>
       )}
       <footer className="ax-card__foot">
-        <span>Até <b>{formatIsoDate(rain.latest.observation_date)}</b></span>
+        <span>{tr('Até')} <b>{formatIsoDate(rain.latest.observation_date)}</b></span>
         <DetailsButton i={anomaly ?? rain} onOpen={onOpen} />
       </footer>
     </article>
@@ -208,7 +215,7 @@ function evidenceLabel(key: string, indicators: IndicatorOut[]): string | null {
   const date = key.slice(ind.key.length + 1);
   const point = ind.history.find((h) => h.observation_date === date);
   if (!point) return null;
-  return `${ind.title} · ${referenceLabel(ind, point)}: ${formatDecimal(point.value)} ${ind.unit_label}`;
+  return `${tr(ind.title)} · ${referenceLabel(ind, point)}: ${formatDecimal(point.value)} ${tr(ind.unit_label)}`;
 }
 
 const SignalItem: FC<{ s: DerivedSignalOut; indicators: IndicatorOut[] }> = ({ s, indicators }) => {
@@ -219,22 +226,22 @@ const SignalItem: FC<{ s: DerivedSignalOut; indicators: IndicatorOut[] }> = ({ s
         <span className="ax-chip">{THEME_LABEL[s.theme]}</span>
         <small className="app-muted">{formatIsoDate(s.observation_date)}</small>
       </div>
-      <p className="ax-signal__kind">Leitura da regra</p>
-      <strong>{s.title}</strong>
-      <p>{s.summary}</p>
+      <p className="ax-signal__kind">{tr('Leitura da regra')}</p>
+      <strong>{tr(s.title)}</strong>
+      <p>{tr(s.summary)}</p>
       {evidence.length > 0 && (
         <>
-          <p className="ax-signal__kind">Dados observados</p>
+          <p className="ax-signal__kind">{tr('Dados observados')}</p>
           <ul className="ax-evidence">{evidence.map((e) => <li key={e}>{e}</li>)}</ul>
         </>
       )}
       {s.limitations.length > 0 && (
-        <ul className="ax-limits" aria-label="Limitações">{s.limitations.map((l) => <li key={l}>{l}</li>)}</ul>
+        <ul className="ax-limits" aria-label={tr('Limitações')}>{s.limitations.map((l) => <li key={l}>{tr(l)}</li>)}</ul>
       )}
       <div className="ax-signal__foot">
-        <small className="app-muted">Regra {s.rule} · publicado {formatInstant(s.published_at)}</small>
-        <a className="cx-why" href={askHref(`O que o sinal "${s.title}" mostra e quais dados sustentam isso?`)}>
-          <Sparkles size={11} aria-hidden="true" />Por quê?
+        <small className="app-muted">{tr('Regra {rule} · publicado {date}', { rule: s.rule, date: formatInstant(s.published_at) })}</small>
+        <a className="cx-why" href={askHref(tr('O que o sinal "{title}" mostra e quais dados sustentam isso?', { title: tr(s.title) }))}>
+          <Sparkles size={11} aria-hidden="true" />{tr('Por quê?')}
         </a>
       </div>
     </li>
@@ -251,17 +258,17 @@ const SourceList: FC<{ items: SourceStatusOut[]; asOf: string }> = ({ items, asO
           <li key={source.slug}>
             <div>
               <a className="app-link" href={source.url} target="_blank" rel="noreferrer">{source.name}<ExternalLink size={11} aria-hidden="true" /></a>
-              <small>{source.license}</small>
+              <small>{tr(source.license)}</small>
             </div>
             <span className={`ax-health ax-health--${stale ? 'stale' : 'ok'}`}>
-              {stale ? 'desatualizada' : 'em dia'}
-              <small>{hours === null ? 'sem coleta' : ago(hours)} · {series_count === 1 ? '1 série' : `${series_count} séries`}</small>
+              {stale ? tr('desatualizada') : tr('em dia')}
+              <small>{hours === null ? tr('sem coleta') : ago(hours)} · {series_count === 1 ? tr('1 série') : tr('{n} séries', { n: series_count })}</small>
             </span>
           </li>
         );
       })}
     </ul>
-  ) : <Empty>Nenhuma fonte coletada até este corte.</Empty>;
+  ) : <Empty>{tr('Nenhuma fonte coletada até este corte.')}</Empty>;
 
 /* ---------- Detalhe do indicador ---------- */
 
@@ -278,15 +285,15 @@ const DetailChart: FC<{ i: IndicatorOut }> = ({ i }) => {
   const last = i.history[i.history.length - 1];
   return (
     <figure className="ax-chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Histórico de ${i.title}: de ${formatDecimal(first.value)} a ${formatDecimal(last.value)} ${i.unit_label}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tr('Histórico de {title}: de {from} a {to} {unit}', { title: tr(i.title), from: formatDecimal(first.value), to: formatDecimal(last.value), unit: tr(i.unit_label) })}>
         <line x1="16" x2={W - 16} y1="16" y2="16" className="ax-chart__grid" />
         <line x1="16" x2={W - 16} y1={H - 16} y2={H - 16} className="ax-chart__grid" />
         {pts.length > 1 && <path d={path} className="ax-chart__line" />}
         {pts.map(([x, y], idx) => <circle key={idx} cx={x} cy={y} r={idx === pts.length - 1 ? 4 : 2} className="ax-chart__dot" />)}
       </svg>
       <figcaption>
-        <span>Máx. {formatDecimal(max)} · mín. {formatDecimal(min)} {i.unit_label}</span>
-        <span>{referenceLabel(i, first)} → {referenceLabel(i, last)} · {i.history.length} pontos</span>
+        <span>{tr('Máx. {max} · mín. {min} {unit}', { max: formatDecimal(max), min: formatDecimal(min), unit: tr(i.unit_label) })}</span>
+        <span>{referenceLabel(i, first)} → {referenceLabel(i, last)} · {tr('{n} pontos', { n: i.history.length })}</span>
       </figcaption>
     </figure>
   );
@@ -302,8 +309,8 @@ const Drawer: FC<{ i: IndicatorOut; onClose: () => void }> = ({ i, onClose }) =>
   }, [onClose]);
   const recent = [...i.history].reverse().slice(0, 8);
   const question = i.region
-    ? `O que a chuva recente em ${i.region.name} mostra e com quais limites?`
-    : `O que o indicador ${i.title} mostra hoje e com quais limites?`;
+    ? tr('O que a chuva recente em {region} mostra e com quais limites?', { region: i.region.name })
+    : tr('O que o indicador {title} mostra hoje e com quais limites?', { title: tr(i.title) });
   // Portal na raiz do app (.cx): fica acima do cabeçalho e mantém os tokens do tema.
   const root = document.querySelector('.app-shell') ?? document.body;
   return createPortal(
@@ -312,35 +319,35 @@ const Drawer: FC<{ i: IndicatorOut; onClose: () => void }> = ({ i, onClose }) =>
         <header className="ax-drawer__head">
           <div>
             <span className="ax-chip">{THEME_LABEL[i.theme]}</span>
-            <h2 id="ax-drawer-title">{i.title}</h2>
-            <p className="ax-card__value"><strong>{formatDecimal(i.latest.value)}</strong><small>{i.unit_label}</small></p>
+            <h2 id="ax-drawer-title">{tr(i.title)}</h2>
+            <p className="ax-card__value"><strong>{formatDecimal(i.latest.value)}</strong><small>{tr(i.unit_label)}</small></p>
           </div>
-          <button ref={close} type="button" className="vx-icon-btn" onClick={onClose} aria-label="Fechar detalhes"><X size={18} /></button>
+          <button ref={close} type="button" className="vx-icon-btn" onClick={onClose} aria-label={tr('Fechar detalhes')}><X size={18} /></button>
         </header>
         <DetailChart i={i} />
-        <h3 className="ax-drawer__sub">Últimas observações</h3>
+        <h3 className="ax-drawer__sub">{tr('Últimas observações')}</h3>
         <table className="ax-table">
-          <thead><tr><th scope="col">Referência</th><th scope="col">Valor</th></tr></thead>
+          <thead><tr><th scope="col">{tr('Referência')}</th><th scope="col">{tr('Valor')}</th></tr></thead>
           <tbody>{recent.map((h) => <tr key={h.observation_date}><td>{referenceLabel(i, h)}</td><td>{formatDecimal(h.value)}</td></tr>)}</tbody>
         </table>
-        <h3 className="ax-drawer__sub">Procedência do último valor</h3>
+        <h3 className="ax-drawer__sub">{tr('Procedência do último valor')}</h3>
         <dl className="ax-prov">
-          <div><dt>Referência</dt><dd>{referenceLabel(i, i.latest)}</dd></div>
-          <div><dt>Revisão</dt><dd>{i.latest.revision_id}</dd></div>
-          <div><dt>Publicado</dt><dd>{formatInstant(i.latest.published_at)}</dd></div>
-          <div><dt>Coletado</dt><dd>{formatInstant(i.latest.ingested_at)}</dd></div>
+          <div><dt>{tr('Referência')}</dt><dd>{referenceLabel(i, i.latest)}</dd></div>
+          <div><dt>{tr('Revisão')}</dt><dd>{i.latest.revision_id}</dd></div>
+          <div><dt>{tr('Publicado')}</dt><dd>{formatInstant(i.latest.published_at)}</dd></div>
+          <div><dt>{tr('Coletado')}</dt><dd>{formatInstant(i.latest.ingested_at)}</dd></div>
           {i.latest.published_at_estimated && (
-            <p className="ax-prov__flag"><span className="ax-flag">reconstituição ilustrativa</span> publicação estimada de forma conservadora na carga histórica</p>
+            <p className="ax-prov__flag"><span className="ax-flag">{tr('reconstituição ilustrativa')}</span> {tr('publicação estimada de forma conservadora na carga histórica')}</p>
           )}
           <div className="ax-prov__source">
-            <dt>Fonte</dt>
+            <dt>{tr('Fonte')}</dt>
             <dd>
               <a className="app-link" href={i.latest.source_url} target="_blank" rel="noreferrer">{i.source.name}<ExternalLink size={11} aria-hidden="true" /></a>
-              <small>{i.source.license}</small>
+              <small>{tr(i.source.license)}</small>
             </dd>
           </div>
         </dl>
-        <a className="button button--primary button--sm ax-drawer__ask" href={askHref(question)}><Sparkles size={14} aria-hidden="true" />Perguntar à Valyra</a>
+        <a className="button button--primary button--sm ax-drawer__ask" href={askHref(question)}><Sparkles size={14} aria-hidden="true" />{tr('Perguntar à Valyra')}</a>
       </aside>
     </div>,
     root,
@@ -371,48 +378,48 @@ const Board: FC<{ r: RadarOut }> = ({ r }) => {
     <>
       <Pulse r={r} />
       <div className="ax-toolbar">
-        <div className="ax-tabs" role="group" aria-label="Filtrar por tema">
+        <div className="ax-tabs" role="group" aria-label={tr('Filtrar por tema')}>
           {THEMES.map(({ id, label, Icon }) => (
             <button key={id} type="button" className="ax-tab" aria-pressed={filter === id} disabled={id !== 'todos' && counts[id] === 0} onClick={() => setFilter(id)}>
-              <Icon size={14} aria-hidden="true" />{label}<span className="ax-tab__count">{counts[id]}</span>
+              <Icon size={14} aria-hidden="true" />{tr(label)}<span className="ax-tab__count">{counts[id]}</span>
             </button>
           ))}
         </div>
         <p className="ax-status" role="status">
           {r.last_ingested_at
-            ? <>Última coleta até o corte: <b>{formatInstant(r.last_ingested_at)}</b></>
-            : 'Ainda não há coletas publicadas até este corte.'}
+            ? <>{tr('Última coleta até o corte:')} <b>{formatInstant(r.last_ingested_at)}</b></>
+            : tr('Ainda não há coletas publicadas até este corte.')}
         </p>
       </div>
 
       <div className="ax-layout">
         <div className="ax-main">
-          {r.indicators.length === 0 && <Empty>Nenhum indicador coletado até {formatInstant(r.as_of)}. A coleta roda de hora em hora no pregão e o clima, uma vez por dia.</Empty>}
+          {r.indicators.length === 0 && <Empty>{tr('Nenhum indicador coletado até {date}. A coleta roda de hora em hora no pregão e o clima, uma vez por dia.', { date: formatInstant(r.as_of) })}</Empty>}
           {macro.length > 0 && (
-            <Card title="Juros e inflação · Banco Central">
+            <Card title={tr('Juros e inflação · Banco Central')}>
               <div className="ax-grid">{macro.map((i) => <MacroCard key={i.key} i={i} onOpen={setOpen} />)}</div>
             </Card>
           )}
           {rains.length > 0 && (
-            <Card title="Clima nas regiões produtoras">
-              <p className="app-muted ax-note">Chuva acumulada nos últimos 30 dias contra a mesma janela nos 10 anos anteriores. Dado alternativo: ajuda a acompanhar o campo antes de ele aparecer nos preços.</p>
+            <Card title={tr('Clima nas regiões produtoras')}>
+              <p className="app-muted ax-note">{tr('Chuva acumulada nos últimos 30 dias contra a mesma janela nos 10 anos anteriores. Dado alternativo: ajuda a acompanhar o campo antes de ele aparecer nos preços.')}</p>
               <div className="ax-grid">{rains.map((i) => <RegionCard key={i.key} rain={i} anomaly={anomalyOf(i.region?.slug)} onOpen={setOpen} />)}</div>
             </Card>
           )}
           {stocks.length > 0 && (
-            <Card title="Ações · variação do dia">
-              <p className="app-muted ax-note">Cotação com cerca de 30 minutos de atraso na fonte gratuita.</p>
+            <Card title={tr('Ações · variação do dia')}>
+              <p className="app-muted ax-note">{tr('Cotação com cerca de 30 minutos de atraso na fonte gratuita.')}</p>
               <StockRows items={stocks} onOpen={setOpen} />
             </Card>
           )}
         </div>
         <div className="ax-side">
-          <Card title="Sinais">
+          <Card title={tr('Sinais')}>
             {signals.length
               ? <ul className="ax-signals">{signals.map((s) => <SignalItem key={s.key} s={s} indicators={r.indicators} />)}</ul>
-              : <Empty>Sem sinais com os dados publicados até este corte.</Empty>}
+              : <Empty>{tr('Sem sinais com os dados publicados até este corte.')}</Empty>}
           </Card>
-          <Card title="Fontes">
+          <Card title={tr('Fontes')}>
             <SourceList items={r.sources} asOf={r.as_of} />
           </Card>
         </div>
@@ -433,18 +440,17 @@ export const Alpha: FC = () => {
     <div className="app-stack app-stack--loose">
       <section className="ax-intro">
         <div>
-          <span className="ax-intro__eyebrow"><RadarIcon size={14} aria-hidden="true" />Radar econômico</span>
-          <h2>O contexto da economia, com origem e data</h2>
+          <span className="ax-intro__eyebrow"><RadarIcon size={14} aria-hidden="true" />{tr('Radar econômico')}</span>
+          <h2>{tr('O contexto da economia, com origem e data')}</h2>
           <p className="app-muted">
-            Juros e inflação do Banco Central, o movimento de quatro ações da B3 e a chuva em regiões produtoras de alimentos.
-            É contexto para entender o cenário: não é recomendação de investimento e não explica, sozinho, os seus gastos.
+            {tr('Juros e inflação do Banco Central, o movimento de quatro ações da B3 e a chuva em regiões produtoras de alimentos. É contexto para entender o cenário: não é recomendação de investimento e não explica, sozinho, os seus gastos.')}
           </p>
         </div>
         <label className="ax-replay">
-          <span><History size={14} aria-hidden="true" />Ver como estava em</span>
+          <span><History size={14} aria-hidden="true" />{tr('Ver como estava em')}</span>
           <input type="datetime-local" value={local} onChange={(e) => setLocal(e.target.value)} aria-describedby="ax-replay-hint" />
-          <small id="ax-replay-hint" className="app-muted">Horário de Brasília. Só aparece o que já tinha sido publicado.</small>
-          {local && <button type="button" className="button button--ghost button--sm" onClick={() => setLocal('')}>Voltar para agora</button>}
+          <small id="ax-replay-hint" className="app-muted">{tr('Horário de Brasília. Só aparece o que já tinha sido publicado.')}</small>
+          {local && <button type="button" className="button button--ghost button--sm" onClick={() => setLocal('')}>{tr('Voltar para agora')}</button>}
         </label>
       </section>
 
