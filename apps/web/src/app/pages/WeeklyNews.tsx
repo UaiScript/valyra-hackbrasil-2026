@@ -16,6 +16,8 @@ import { Async, Empty } from '../ui';
 import { useApi } from '../useApi';
 import { useProfile } from '../useProfile';
 import { byPriority } from '../profiles';
+import { Formula, StatGrid, TechDetails } from '../Insights';
+import { share } from '../insights';
 import './news.css';
 
 /*
@@ -231,6 +233,55 @@ const AiDigest: FC<{ accountId?: string }> = ({ accountId }) => {
   );
 };
 
+/** Distribuição das manchetes da semana: por tema, por fonte e por dia. Só contagem, sem valor. */
+const WeekNumbers: FC<{ r: WeeklyNewsOut }> = ({ r }) => {
+  const items = r.themes.flatMap((t) => t.items);
+  const unique = new Map(items.map((n) => [n.signal_key, n]));
+  const count = (key: (n: NewsItemOut) => string) => {
+    const m = new Map<string, number>();
+    for (const n of unique.values()) m.set(key(n), (m.get(key(n)) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  };
+  const bySource = count((n) => n.source.name);
+  const byDay = count((n) => shortDay(n.published_at)).sort((a, b) => a[0].split('/').reverse().join('').localeCompare(b[0].split('/').reverse().join('')));
+  const byTheme = r.themes.map((t) => [t.title, t.items.length] as const).sort((a, b) => b[1] - a[1]);
+  const coverage = r.total_items ? Math.round(((r.total_items - r.unmatched_items) * 100) / r.total_items) : 0;
+  const lag = [...unique.values()].map((n) => (Date.parse(n.ingested_at) - Date.parse(n.published_at)) / 3_600_000).filter((h) => h >= 0).sort((a, b) => a - b);
+  const medianLag = lag.length ? lag[Math.floor(lag.length / 2)] : null;
+  const bars = (rows: readonly (readonly [string, number])[], total: number) => (
+    <ul className="ix-minibars">
+      {rows.map(([label, n]) => (
+        <li key={label}>
+          <span>{label}</span>
+          <span className="ix-minibars__track" aria-hidden="true"><i style={{ width: `${Math.max(share(n, total), 2)}%` }} /></span>
+          <b>{n}</b>
+          <small>{share(n, total)}%</small>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <TechDetails title="Números da semana e regra de ligação">
+      <StatGrid label="Números da semana" items={[
+        { label: 'Cobertura', value: `${coverage}%`, hint: 'das manchetes lidas tocam o orçamento' },
+        { label: 'Manchetes ligadas', value: unique.size, hint: `de ${r.total_items} lidas` },
+        { label: 'Fontes', value: bySource.length, hint: 'públicas, com licença' },
+        { label: 'Atraso mediano', value: medianLag === null ? '—' : medianLag < 1 ? 'menos de 1 h' : `${Math.round(medianLag)} h`, hint: 'entre publicação e coleta' },
+      ]} />
+      <div className="app-grid app-grid--even ix-week">
+        <div className="ix-mini"><h3>Por tema</h3>{bars(byTheme, items.length)}</div>
+        <div className="ix-mini"><h3>Por fonte</h3>{bars(bySource, unique.size)}</div>
+        <div className="ix-mini"><h3>Por dia de publicação</h3>{bars(byDay, unique.size)}</div>
+      </div>
+      <dl className="ix-formulas">
+        <Formula term="Ligação notícia → tema" expr={`palavras-chave fixas da regra ${r.rule}`}>Uma manchete pode cair em mais de um tema; por isso a soma por tema pode passar do total.</Formula>
+        <Formula term="Tema → categoria" expr="lista fixa de categorias que o tema pode mexer">Indica “pode afetar”, nunca causa nem previsão.</Formula>
+        <Formula term="Janela" expr={`de ${shortDay(r.week_start)} a ${shortDay(r.as_of)}, só o que já estava publicado no corte`} />
+      </dl>
+    </TechDetails>
+  );
+};
+
 const Report: FC<{ r: WeeklyNewsOut; categories: Map<string, CategoryStatus>; radar?: RadarOut; accountId?: string }> = ({ r, categories, radar, accountId }) => {
   const linked = r.total_items - r.unmatched_items;
   // Os temas que mais importam ao perfil sobem; o conteúdo de cada tema não muda.
@@ -267,6 +318,7 @@ const Report: FC<{ r: WeeklyNewsOut; categories: Map<string, CategoryStatus>; ra
         <>
           <AiDigest accountId={accountId} />
           <div className="nx-grid">{themes.map((t) => <ThemeCard key={t.key} t={t} categories={categories} radar={radar} />)}</div>
+          <WeekNumbers r={r} />
         </>
       )}
 
