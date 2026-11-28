@@ -306,7 +306,8 @@ def test_contexto_cheio_preserva_soja_previsoes_e_manchetes_dentro_de_100_itens(
     from valyra.alpha.domain import ALL_SERIES, SoyVolatility
     from valyra.alpha.forecast import SPECS, Band, FanPoint, Forecast, Observation, View
     from valyra.alpha.forecast_service import InputSeries
-    from valyra.alpha.news import THEMES, NewsItem, ThemeView
+    from valyra.alpha.news import THEMES
+    from valyra.alpha.news_service import NewsView, ThemeView
     from valyra.alpha.service import IndicatorView, Point
 
     txs = [(transaction(date=date(2026, 11, 3)), object()) for _ in range(20)]
@@ -446,7 +447,7 @@ def test_contexto_cheio_preserva_soja_previsoes_e_manchetes_dentro_de_100_itens(
         ThemeView(
             theme=THEMES[i % len(THEMES)],
             items=[
-                NewsItem(
+                NewsView(
                     signal_id=uuid4(),
                     signal_key=f"news:ab:{i}",
                     revision_id=1,
