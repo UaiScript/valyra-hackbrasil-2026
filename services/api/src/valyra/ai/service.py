@@ -286,11 +286,8 @@ def _finance_context(
         offset=0,
     )
     selected = rows[:_TRANSACTION_LIMIT]
-    if total > len(selected) or len(rows) > len(selected):
-        limitations.append(
-            "Histórico parcial: o contexto não inclui todas as movimentações da conta."
-        )
-    included = 0
+    tx_items: list[EvidenceItem] = []
+    partial_history = total > len(selected) or len(rows) > len(selected)
     for transaction, _category in selected:
         if transaction.account_id != account.id:
             raise EvidenceContextError("Consulta Finance retornou transação de outra conta")
@@ -302,7 +299,7 @@ def _finance_context(
             continue
         # Sem descrição/nome livre: o contexto precisa apenas dos valores e origem
         # para este recorte; não enviar texto desnecessário do extrato ao provedor.
-        evidences.append(
+        tx_items.append(
             EvidenceItem(
                 evidence_id=f"tx_{transaction.id.hex}",
                 metric_key="finance.transaction.amount",
@@ -319,18 +316,46 @@ def _finance_context(
                 period={"start": transaction.date, "end": transaction.date},
             )
         )
-        included += 1
-    if not included:
-        limitations.append("Nenhuma movimentação elegível foi incluída neste contexto.")
-    evidences.extend(_calculation_evidences(session, user_id, account, as_of, clock, limitations))
-    room = _EVIDENCE_CAP - len(evidences)
-    evidences.extend(_alpha_evidences(session, as_of, limitations, room))
-    evidences.extend(_news_evidences(session, as_of, limitations, _EVIDENCE_CAP - len(evidences)))
-    evidences.extend(
-        _forecast_evidences(
-            session, user_id, as_of, limitations, evidences, _EVIDENCE_CAP - len(evidences)
-        )
+    calc_items = _calculation_evidences(session, user_id, account, as_of, clock, limitations)
+    # Reserva espaço para o ponto corrente do Alpha, soja, previsões e manchetes antes de
+    # completar com exemplos de transações e o penúltimo ponto histórico do radar.
+    alpha_primary, alpha_secondary = _alpha_evidences(
+        session, as_of, limitations, _EVIDENCE_CAP - len(evidences) - len(calc_items)
     )
+    preliminary = [*evidences, *calc_items, *alpha_primary]
+    forecast_items = _forecast_evidences(
+        session, user_id, as_of, limitations, preliminary, _EVIDENCE_CAP - len(preliminary)
+    )
+    news_items = _news_evidences(
+        session, as_of, limitations, _EVIDENCE_CAP - len(preliminary) - len(forecast_items)
+    )
+    essential = (
+        len(evidences)
+        + len(calc_items)
+        + len(alpha_primary)
+        + len(forecast_items)
+        + len(news_items)
+    )
+    kept_tx = tx_items[: max(_EVIDENCE_CAP - essential, 0)]
+    if partial_history or len(kept_tx) < len(tx_items):
+        limitations.append(
+            "Histórico parcial: o contexto não inclui todas as movimentações da conta."
+        )
+    if not kept_tx:
+        limitations.append("Nenhuma movimentação elegível foi incluída neste contexto.")
+    extra_room = max(_EVIDENCE_CAP - essential - len(kept_tx), 0)
+    kept_secondary = alpha_secondary[:extra_room]
+    _finalize_alpha_limitations(
+        [*alpha_primary, *kept_secondary],
+        trimmed=len(kept_secondary) < len(alpha_secondary),
+        limitations=limitations,
+    )
+    evidences.extend(kept_tx)
+    evidences.extend(calc_items)
+    evidences.extend(alpha_primary)
+    evidences.extend(forecast_items)
+    evidences.extend(news_items)
+    evidences.extend(kept_secondary)
     built_at = _aware(clock())
     if built_at < as_of:
         raise EvidenceContextError("Relógio retrocedeu durante a montagem do contexto")
@@ -378,10 +403,11 @@ def _previous_month(month: str) -> str:
 
 def _alpha_evidences(
     session: Session, as_of: datetime, limitations: list[str], room: int = _EVIDENCE_CAP
-) -> list[EvidenceItem]:
-    """Indicadores Alpha publicados até o corte, com procedência completa (ADR-0011/0012)."""
+) -> tuple[list[EvidenceItem], list[EvidenceItem]]:
+    """Indicadores Alpha publicados até o corte, separados em camada corrente e histórico."""
     radar = alpha_service.get_radar(session, as_of)
-    items: list[EvidenceItem] = []
+    primary: list[EvidenceItem] = []
+    secondary: list[EvidenceItem] = []
     model = radar.soy_volatility
     if model.status == "insufficient_data":
         if radar.indicators:
@@ -417,7 +443,7 @@ def _alpha_evidences(
             ):
                 limitations.append("Estimativa da soja defasada: horizonte projetado já passou.")
                 continue
-            items.append(
+            primary.append(
                 EvidenceItem(
                     evidence_id=f"soy_{key}",
                     metric_key=f"alpha.volatility.slce3.{key}",
@@ -451,49 +477,55 @@ def _alpha_evidences(
                     ),
                 )
             )
-    # Último ponto de todas as séries antes dos anteriores: se faltar espaço, sai o histórico.
-    ranked = [
-        (view, point)
-        for depth in range(1, _ALPHA_POINTS + 1)
-        for view in radar.indicators
-        if len(view.history) >= depth
-        for point in (view.history[-depth],)
-    ]
-    for view, point in ranked:
-        items.append(
-            EvidenceItem(
-                evidence_id=f"alpha_{point.signal_id.hex}",
-                metric_key=view.series.metric_key,
-                label=f"{view.series.title}, em {view.series.unit_label}",
-                basis="observed",
-                source={
-                    "kind": "alpha_signal",
-                    "source_id": view.source.id,
-                    "signal_id": point.signal_id,
-                    "signal_key": point.signal_key,
-                    "revision_id": point.revision_id,
-                    "source_url": point.source_url,
-                    "observation_date": point.observation_date,
-                    "published_at": point.published_at,
-                    "published_at_estimated": point.published_at_estimated,
-                    "ingested_at": point.ingested_at,
-                },
-                value=DecimalValue(
-                    value_decimal=alpha_service.format_value(point.value), unit=view.series.unit
-                ),
-                period={"start": point.observation_date, "end": point.observation_date},
+    # Último ponto entra na camada primária (dependência das previsões); anteriores na secundária.
+    for depth in range(1, _ALPHA_POINTS + 1):
+        target = primary if depth == 1 else secondary
+        for view in radar.indicators:
+            if len(view.history) < depth:
+                continue
+            point = view.history[-depth]
+            target.append(
+                EvidenceItem(
+                    evidence_id=f"alpha_{point.signal_id.hex}",
+                    metric_key=view.series.metric_key,
+                    label=f"{view.series.title}, em {view.series.unit_label}",
+                    basis="observed",
+                    source={
+                        "kind": "alpha_signal",
+                        "source_id": view.source.id,
+                        "signal_id": point.signal_id,
+                        "signal_key": point.signal_key,
+                        "revision_id": point.revision_id,
+                        "source_url": point.source_url,
+                        "observation_date": point.observation_date,
+                        "published_at": point.published_at,
+                        "published_at_estimated": point.published_at_estimated,
+                        "ingested_at": point.ingested_at,
+                    },
+                    value=DecimalValue(
+                        value_decimal=alpha_service.format_value(point.value), unit=view.series.unit
+                    ),
+                    period={"start": point.observation_date, "end": point.observation_date},
+                )
             )
-        )
-    if len(items) > room:
+    if len(primary) > room:
         limitations.append(_ALPHA_TRIMMED)
-        items = items[: max(room, 0)]
+        primary = primary[: max(room, 0)]
+        secondary = []
+    return primary, secondary
+
+
+def _finalize_alpha_limitations(
+    items: Sequence[EvidenceItem], *, trimmed: bool, limitations: list[str]
+) -> None:
+    if trimmed and _ALPHA_TRIMMED not in limitations:
+        limitations.append(_ALPHA_TRIMMED)
     if items:
         limitations.append(_ALPHA_NOT_CAUSE)
         if any(getattr(item.source, "published_at_estimated", False) for item in items):
             limitations.append(_ALPHA_ESTIMATED)
     else:
         limitations.append(_NO_ALPHA)
-    return items
 
 
 # Manchetes da semana: poucas bastam para o resumo e mantêm o prompt bem abaixo do teto.

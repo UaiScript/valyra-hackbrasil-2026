@@ -55,7 +55,11 @@ const SoyStudy: FC<{ r: RadarOut }> = ({ r }) => {
       <details><summary>{tr('Pesos auditáveis do M1')}</summary><ul>{Object.entries(model.weights ?? {}).map(([key, value]) => <li key={key}>{key}: {formatDecimal(String(value))}</li>)}</ul></details>
       <p>Walk-forward · {model.eval_windows} {tr('janelas')} · {tr('Treino')} {model.train_windows} {tr('janelas')}</p>
       <p>MAE M1: {formatDecimal(model.mae_m1_pp!)} pp · MAE M0: {formatDecimal(model.mae_m0_pp!)} pp</p>
-      <a className="app-link" href={askHref('Explique o estudo de oscilação da cadeia da soja com o clima de Sorriso: compare o modelo com clima e o modelo de mercado e seus erros walk-forward, sem prever direção do preço.')}>{tr('Explicar com Valyra AI')}</a>
+      <p>
+        <a className="app-link" href={askHref('Explique o estudo de oscilação da cadeia da soja com o clima de Sorriso: compare o modelo com clima e o modelo de mercado e seus erros walk-forward, sem prever direção do preço.')}>{tr('Explicar com Valyra AI')}</a>
+        {' · '}
+        <a className="app-link" href="#/app/alpha/previsoes#previsao-soja-clima">{tr('Ver na tela de Previsões')}</a>
+      </p>
     </div>}
     <ul className="app-muted">{(model?.limitations ?? ['Oscilação não é probabilidade de alta/queda nem recomendação.']).map(l => <li key={l}>{tr(l)}</li>)}</ul>
   </Card>;
