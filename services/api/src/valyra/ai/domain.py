@@ -207,7 +207,12 @@ def _validate_text(
             or _compact(match.group()) not in values
         ):
             raise UnsupportedClaimError("Valor ou unidade ausente das evidências citadas")
-    if _WORD_NUMBER.search(working) or _WORD_NUMBER_EN.search(working):
+    # Em português vale só a lista portuguesa: nomes e manchetes podem trazer termos em
+    # inglês ("half", "ten") sem serem quantidades. Em inglês, as duas listas valem.
+    word_number = _WORD_NUMBER.search(working)
+    if word_number is None and language == "en":
+        word_number = _WORD_NUMBER_EN.search(working)
+    if word_number:
         raise UnsupportedClaimError("Quantidade por extenso não reproduz a apresentação original")
 
 

@@ -677,3 +677,12 @@ def test_idioma_ingles_chega_a_reserva_compativel(openai_settings, openai_sdk_ht
     llm.call_llm(make_request(language="en"))
     body = json.loads(state.requests[0].content)
     assert "American English" in body["messages"][0]["content"]
+
+
+def test_display_value_do_prompt_segue_o_idioma(settings, sdk, payload):
+    # O valor que o modelo deve copiar já sai com os separadores que a validação aceita.
+    state = sdk(lambda _: gemini_response(payload))
+    request = make_request(language="en", context_data=context_data(evidences=[money_evidence()]))
+    llm.call_llm(request)
+    prompt = json.loads(state.requests[0].content)["contents"][0]["parts"][0]["text"]
+    assert "R$ 5,000.00" in prompt and "R$ 5.000,00" not in prompt

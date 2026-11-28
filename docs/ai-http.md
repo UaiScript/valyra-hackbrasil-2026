@@ -20,6 +20,9 @@ Configuração e fallback em [ai-client.md](ai-client.md), montagem em
 
 - `question`: texto não vazio após remover espaços das extremidades, até 2.000
   caracteres. `account_id`: UUID da conta pertencente ao usuário demo configurado.
+- `language`: opcional, `"pt"` (padrão) ou `"en"`, vindo do seletor PT/EN do app.
+  Muda só a redação da resposta e a escrita dos valores (R$ 5,000.00 em inglês);
+  o idioma vai na instrução de sistema e o dinheiro continua em BRL.
 - Campos extras são rejeitados, inclusive `context_data`, `user_id`, `as_of`,
   `history`, `evidence_ids` e `model`. Usuário e corte vêm do servidor.
 - O contexto inclui apenas dados obtidos pelos services públicos; pergunta não

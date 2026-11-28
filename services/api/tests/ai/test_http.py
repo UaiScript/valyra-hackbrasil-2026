@@ -234,6 +234,8 @@ def test_contexto_sem_evidencias_retorna_insuficiencia_sem_provedor(stack):
         {"as_of": "2020-01-01T00:00:00Z"},
         {"evidence_ids": []},
         {"model": "outro"},
+        {"language": "es"},
+        {"language": None},
     ],
 )
 def test_corpo_invalido_nao_busca_contexto_nem_chama_llm(stack, changes):
