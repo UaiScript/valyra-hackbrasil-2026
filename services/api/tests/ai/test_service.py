@@ -474,6 +474,7 @@ def test_contexto_cheio_preserva_soja_previsoes_e_manchetes_dentro_de_100_itens(
 
     def client(sent):
         captured["ctx"] = sent.context_data
+        captured["request"] = sent
         return reply("Saldo de referência R$ 5.000,00.", ("account_reference_balance",))
 
     res = service.explain_for_account(
@@ -481,7 +482,10 @@ def test_contexto_cheio_preserva_soja_previsoes_e_manchetes_dentro_de_100_itens(
     )
     ctx = captured["ctx"]
     ids = {e.evidence_id for e in ctx.evidences}
-    assert len(ctx.evidences) == 100
+    # Cem é teto de quantidade; metadados também precisam caber no teto de bytes.
+    # O corte por tamanho pode reduzir mais itens sem perder as evidências essenciais.
+    assert 0 < len(ctx.evidences) <= 100
+    assert len(service.llm_client._build_user_prompt(captured["request"]).encode("utf-8")) <= 64000
     assert {"soy_m1_5d", "soy_m0_5d", "soy_mae_m1", "soy_mae_m0"} <= ids
     assert len([i for i in ids if i.startswith("forecast_")]) == 20
     assert len([i for i in ids if i.startswith("news_")]) == 8
