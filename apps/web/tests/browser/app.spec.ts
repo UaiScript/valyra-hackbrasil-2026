@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+// Resposta real da API local (perfil investidor, séries de reserva), gravada para o teste.
+const FORECASTS = JSON.parse(readFileSync(new URL('./fixtures/forecasts-investidor.json', import.meta.url), 'utf8'));
 
 // A API é simulada por page.route: o teste roda no CI sem PostgreSQL nem FastAPI.
 // Os formatos seguem packages/contracts/openapi.json.
@@ -155,6 +159,11 @@ async function mockApi(page: Page) {
     return json(route, url.searchParams.has('as_of') ? { ...RADAR, as_of: url.searchParams.get('as_of'), indicators: [], signals: [], sources: [], last_ingested_at: null } : RADAR);
   });
   await page.route('**/api/v1/alpha/news/weekly**', (route) => json(route, WEEKLY));
+  await page.route('**/api/v1/alpha/forecasts**', (route) => {
+    const url = new URL(route.request().url());
+    calls.push({ method: 'GET', url: url.pathname + url.search, body: null });
+    return json(route, FORECASTS);
+  });
   await page.route('https://imagens.ebc.com.br/**', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: PHOTO_SVG }));
   await page.route('**/api/v1/finance/**', (route) => {
     const req = route.request();
@@ -235,20 +244,16 @@ test('central separa saldo realizado de hoje e projeção dos próximos 30 dias'
   await expect(page.getByText('24 dias restantes · 90% usado')).toBeVisible();
 });
 
-test('app usa os nomes dos módulos da landing no menu e no cabeçalho', async ({ page }) => {
+test('app usa os nomes dos módulos da landing no menu, com cabeçalho enxuto', async ({ page }) => {
   await mockApi(page);
   await page.goto('/#/app');
-  await expect(page.locator('.cx-crumb')).toContainText('Valyra Finance');
-  await expect(page.locator('.cx-crumb')).toContainText('Planejar o orçamento');
   const titles = page.locator('.cx-nav__title');
   // Mesma ordem da landing: 01 Finance, 02 Alpha, 03 AI.
   await expect(titles).toHaveText(['Valyra Finance', 'Alternative Alpha', 'Valyra AI']);
-  await page.goto('/#/app/alpha');
-  await expect(page.locator('.cx-crumb')).toContainText('Alternative Alpha');
-  await expect(page.locator('.cx-crumb')).toContainText('Investigar o contexto econômico');
-  await page.goto('/#/app/valyra-ai');
-  await expect(page.locator('.cx-crumb')).toContainText('Valyra AI');
-  await expect(page.locator('.cx-crumb')).toContainText('Compreender evidências');
+  // O cabeçalho mostra só o título da tela: sem selo do módulo nem barra de pergunta.
+  await expect(page.locator('.cx-header .cx-module')).toHaveCount(0);
+  await expect(page.getByText('Pergunte sobre seu dinheiro…')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Pergunte ao Valyra (Ctrl+K)' })).toBeVisible();
 });
 
 test('central cabe na largura da tela, sem rolagem lateral nem saldo cortado', async ({ page }) => {
@@ -330,9 +335,16 @@ test('resumo do mês mostra totais, categorias e navega para o mês anterior', a
   const calls = await mockApi(page);
   await page.goto('/#/app/resumo');
   await expect(page.getByRole('heading', { name: 'novembro de 2026' })).toBeVisible();
-  await expect(page.getByText('R$ 4.200,00')).toBeVisible();
-  await expect(page.getByText('-R$ 1.800,00')).toBeVisible();
-  await expect(page.getByText('78% do total')).toBeVisible();
+  await expect(page.locator('.vx-totals').getByText('R$ 4.200,00')).toBeVisible();
+  const out = page.locator('.ix-cats--out');
+  await expect(out.locator('.ix-cat__value').getByText('-R$ 1.800,00')).toBeVisible();
+  await expect(out.getByText('78% do total')).toBeVisible();
+  // Camada técnica: indicadores do mês e a categoria abre os lançamentos que formam o total.
+  await expect(page.getByRole('heading', { name: 'Maiores despesas do mês' })).toBeVisible();
+  await expect(page.getByLabel('Indicadores do mês')).toContainText('Concentração');
+  await out.getByRole('button', { name: /Mercado/ }).click();
+  await expect(out.locator('.ix-drill')).toContainText('Supermercado BH');
+  await expect(page.getByText('Camada técnica').first()).toBeVisible();
   await page.getByRole('button', { name: 'Mês anterior' }).click();
   await expect.poll(() => calls.some((c) => c.url.includes('/summary') && c.url.includes('month=2026-10'))).toBe(true);
 });
@@ -342,7 +354,10 @@ test('projeção mostra saldo previsto, recorrências e troca o horizonte', asyn
   await page.goto('/#/app/projecao');
   await expect(page.getByText('R$ 4.735,20').first()).toBeVisible();
   await expect(page.getByRole('img', { name: /Projeção de 3 dias/ })).toBeVisible();
-  await expect(page.getByText('Netflix.com')).toBeVisible();
+  await expect(page.locator('.vx-timeline').getByText('Netflix.com')).toBeVisible();
+  // Cascata: do saldo de hoje ao saldo final, com cada componente da projeção.
+  await expect(page.getByRole('heading', { name: 'De onde vem a variação' })).toBeVisible();
+  await expect(page.locator('.ix-fall')).toContainText('Contas recorrentes');
   await page.getByRole('radio', { name: '60 dias' }).click();
   await expect.poll(() => calls.some((c) => c.url.includes('/projection?days=60'))).toBe(true);
 });
@@ -351,7 +366,9 @@ test('alerta mostra evidências e marcar como lido envia PATCH', async ({ page }
   const calls = await mockApi(page);
   await page.goto('/#/app/alertas');
   await expect(page.getByRole('heading', { name: 'Saldo previsto negativo' })).toBeVisible();
-  await expect(page.getByText('-R$ 1.248,94', { exact: true })).toBeVisible();
+  await expect(page.locator('.vx-evidence').getByText('-R$ 1.248,94', { exact: true })).toBeVisible();
+  await expect(page.locator('.vx-evidence')).toContainText('Queda prevista');
+  await expect(page.getByRole('heading', { name: 'Gastos atípicos' })).toBeVisible();
   await page.getByRole('button', { name: 'Marcar como lido' }).click();
   await expect(page.getByText('Alerta marcado como lido.')).toBeVisible();
   const patch = calls.find((c) => c.method === 'PATCH' && c.url.startsWith('/api/v1/alerts/'));
@@ -467,7 +484,7 @@ test('relatório da semana liga manchetes ao orçamento com fonte, data e IA', a
   await expect(food).toContainText('publicado em 26/11/2026, 10:20');
   await expect(page.getByRole('article', { name: 'Renda, emprego e impostos' }).locator('.nx-chip')).toContainText('recebidos no mês');
   await expect(page.getByRole('link', { name: 'Conversar sobre a semana' })).toHaveAttribute('href', /#\/app\/valyra-ai\?q=/);
-  await expect(page.getByText('news_theme_v3')).toBeVisible();
+  await expect(page.locator('.nx-foot').getByText('news_theme_v3')).toBeVisible();
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(fits).toBe(true);
 });
@@ -551,7 +568,7 @@ test('perfil da demo adapta menu, atalhos, faixa, radar e perguntas da IA', asyn
   await finance;
   await expect(picker).toHaveCount(0);
   const forYou = page.getByRole('region', { name: 'Para você: perfil Investidor' });
-  await expect(forYou.getByRole('link', { name: /Bolsa, juros e inflação/ })).toHaveAttribute('href', '#/app/alpha');
+  await expect(forYou.getByRole('link', { name: /Bolsa, dólar e juros à frente/ })).toHaveAttribute('href', '#/app/alpha/previsoes');
   await expect(page.locator('.cx-ticker').getByRole('button', { name: 'Bolsa' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.cx-nav__focus')).toHaveCount(1);
   await page.goto('/#/app/alpha');
@@ -565,13 +582,29 @@ test('perfil da demo adapta menu, atalhos, faixa, radar e perguntas da IA', asyn
   await page.goto('/#/app/alpha/semana');
   await expect(page.locator('.nx-grid > *').first()).toContainText('Ações que você acompanha');
   await page.goto('/#/app/valyra-ai');
-  await expect(page.locator('.cx-suggestion').first()).toHaveText('O que o radar mostra sobre ações, juros e inflação nesta semana?');
+  await expect(page.locator('.cx-suggestion').first()).toHaveText('Quanto a bolsa e o dólar podem oscilar no próximo mês, segundo as previsões?');
   // Troca pelo menu do cabeçalho: menu e faixa seguem o novo perfil.
   await page.getByRole('button', { name: /Perfil da demonstração/ }).click();
   await page.getByRole('group', { name: 'Perfis da demonstração' }).getByRole('button', { name: /Orçamento apertado/ }).click();
   await expect(page.locator('.cx-nav__title').first()).toHaveText(/Valyra Finance/);
   await page.goto('/#/app');
   await expect(page.locator('.cx-ticker').getByRole('button', { name: 'Manchetes' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('previsões mostram dados, estatística e a visão da Valyra separada', async ({ page }) => {
+  const calls = await mockApi(page);
+  await page.addInitScript(() => localStorage.setItem('valyra:demo-profile', 'investidor'));
+  await page.goto('/#/app/alpha/previsoes');
+  await expect(page.locator('.fx-card')).toHaveCount(4);
+  expect(calls.some((c) => c.url.startsWith('/api/v1/alpha/forecasts?profile=investidor'))).toBe(true);
+  const first = page.locator('.fx-card').first();
+  await expect(first.getByRole('heading', { name: 'Cesta de ações acompanhadas' })).toBeVisible();
+  await expect(first.getByText('Chance de fechar o período em alta', { exact: true })).toBeVisible();
+  await expect(first.getByRole('complementary', { name: 'Visão da Valyra' })).toContainText('não recomendação');
+  await expect(first.getByRole('link', { name: 'Explicar com a Valyra AI' })).toHaveAttribute('href', /#\/app\/valyra-ai\?q=/);
+  // Dados de reserva ficam sempre identificados na tela.
+  await expect(page.getByRole('note').filter({ hasText: 'reserva sintéticas' })).toBeVisible();
+  await expect(first.getByRole('row', { name: /PETR4/ })).toBeVisible();
 });
 
 test('faixa recolhe, para de buscar dados e lembra a escolha', async ({ page }) => {
@@ -705,4 +738,50 @@ test('radar da soja apresenta insuficiência e estudo pronto com baseline e limi
   await expect(page.getByText('M1 não superou o baseline M0', { exact: false })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Explicar com Valyra AI' })).toHaveAttribute('href', /valyra-ai\?q=/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('seletor PT/EN traduz o app, mantém BRL e pede a resposta da IA em inglês', async ({ page }) => {
+  await mockApi(page);
+  let explainBody: Record<string, unknown> | null = null;
+  await page.route('**/api/v1/ai/explain', (route) => {
+    explainBody = JSON.parse(route.request().postData() ?? '{}');
+    return json(route, { answer: 'Your reference balance is R$ 5,000.00.', as_of: '2026-11-07T12:00:00Z', evidences: [], uncertainty: 'alta', limitations: ['Há registros posteriores ao corte e omitidos deste contexto.'] });
+  });
+  await page.goto('/#/app');
+  await expect(page.getByRole('heading', { level: 1, name: 'Central' })).toBeVisible();
+  const picker = page.getByRole('group', { name: 'Idioma · Language' });
+  await expect(picker.getByRole('button', { name: 'Português (Brasil)' })).toHaveAttribute('aria-pressed', 'true');
+
+  await picker.getByRole('button', { name: 'English' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Hub' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
+  // Moeda continua BRL; só separadores e datas seguem o inglês.
+  await expect(page.getByText('R$ 4,870.10', { exact: true })).toBeVisible();
+  await expect(page.getByText('Realized balance · 11/07/2026')).toBeVisible();
+  await expect(page.getByText('24 days left · 90% used')).toBeVisible();
+
+  // A escolha sobrevive à recarga e vale para a IA: a pergunta sai com language=en.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Hub' })).toBeVisible();
+  await page.goto('/#/app/valyra-ai');
+  await page.getByLabel('Your question').fill('How is my balance?');
+  await page.getByRole('button', { name: 'Send question' }).click();
+  await expect(page.getByText('Your reference balance is R$ 5,000.00.')).toBeVisible();
+  await expect(page.getByText('There are records after the cutoff, omitted from this context.')).toBeVisible();
+  await expect(page.getByText('High uncertainty')).toBeVisible();
+  expect(explainBody).toMatchObject({ question: 'How is my balance?', language: 'en' });
+
+  // Volta ao português, o padrão.
+  await page.getByRole('group', { name: 'Idioma · Language' }).getByRole('button', { name: 'Português (Brasil)' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Pergunte ao Valyra' })).toBeVisible();
+});
+
+test('radar e relatório traduzem textos montados pela API', async ({ page }) => {
+  await mockApi(page);
+  await page.addInitScript(() => localStorage.setItem('valyra_lang', 'en'));
+  await page.goto('/#/app/alpha');
+  await expect(page.getByRole('heading', { level: 1, name: 'Economic radar' })).toBeVisible();
+  await expect(page.getByText('soybeans and corn').first()).toBeVisible();
+  await page.goto('/#/app/alpha/semana');
+  await expect(page.getByRole('heading', { name: 'Your week in the news' })).toBeVisible();
 });

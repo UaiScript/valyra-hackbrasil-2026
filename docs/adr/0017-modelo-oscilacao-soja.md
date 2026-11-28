@@ -1,4 +1,4 @@
-# ADR-0014 — Modelo verificável de oscilação na cadeia da soja (M0 vs. M1)
+# ADR-0017 — Modelo verificável de oscilação na cadeia da soja (M0 vs. M1)
 
 ## Contexto
 
@@ -125,7 +125,7 @@ operando exclusivamente sobre observações já filtradas por `published_at <= a
 2. **Valyra AI (`ai/service.py`)**:
    - Quando `soy_volatility.status == "ready"` e `cutoff_day` permitir período projetado
      futuro (`start = cutoff_day + 1 dia`), anexar evidências `CalculationSource` com
-     `module="alpha"`, `method_key="alpha.soy_volatility_ridge"`, `method_version="adr-0014-v1"`
+     `module="alpha"`, `method_key="alpha.soy_volatility_ridge"`, `method_version="adr-0017-v1"`
      e `input_scope={"account_id": None, "period": ..., "record_ids": ...}` (UUIDs dos sinais
      de entrada visíveis):
      - `alpha.volatility.slce3.m1_5d` (`basis="projected"`, `DecimalValue` em `%`),

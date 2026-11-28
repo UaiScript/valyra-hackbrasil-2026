@@ -77,6 +77,9 @@ DecimalText = Annotated[
     str, StringConstraints(pattern=r"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$", max_length=256)
 ]
 Uncertainty = Literal["baixa", "média", "alta"]
+# Idioma da resposta escolhido no app. Só muda a redação: evidências, valores e validação
+# continuam os mesmos, e o padrão português mantém clientes antigos sem alteração.
+ResponseLanguage = Literal["pt", "en"]
 # Vocabulário do recorte não monetário. Adaptadores futuros devem registrar novas unidades.
 NonMonetaryUnit = Literal[
     "%", "pp", "fraction", "count", "t", "kg", "ha", "kg/ha", "t/ha", "mm", "°C", "index"
@@ -228,14 +231,23 @@ class EvidenceItem(ContractModel):
     @property
     def display_value(self) -> str:
         """Dica de apresentação do prompt; não é um campo da resposta pública."""
+        return self.display_in("pt")
+
+    def display_in(self, language: ResponseLanguage) -> str:
+        """Mesmo valor com os separadores do idioma: BRL continua BRL, só muda a escrita.
+
+        Em inglês, R$ 1.234,56 vira R$ 1,234.56 e 0,05 vira 0.05; a validação usa a mesma
+        forma, então o texto em inglês só aceita o literal formatado em inglês.
+        """
         value = self.value
+        thousands, decimal = (",", ".") if language == "en" else (".", ",")
         if isinstance(value, MoneyValue):
             magnitude = abs(value.amount_cents)
-            whole = f"{magnitude // 100:,}".replace(",", ".")
+            whole = f"{magnitude // 100:,}".replace(",", thousands)
             sign = "-" if value.amount_cents < 0 else ""
-            return f"R$ {sign}{whole},{magnitude % 100:02}"
+            return f"R$ {sign}{whole}{decimal}{magnitude % 100:02}"
         if isinstance(value, DecimalValue):
-            return f"{value.value_decimal.replace('.', ',')} {value.unit}"
+            return f"{value.value_decimal.replace('.', decimal)} {value.unit}"
         if isinstance(value, IntegerValue):
             return f"{value.value_int} {value.unit}"
         return value.value_text
@@ -319,6 +331,7 @@ class ExplainRequest(ContractModel):
 
     question: NonBlank
     account_id: Identifier
+    language: ResponseLanguage = "pt"
 
 
 class HistoryMessage(ContractModel):
@@ -332,6 +345,7 @@ class LLMRequest(ContractModel):
     question: NonBlank
     context_data: EvidenceContext
     history: list[HistoryMessage] = Field(default_factory=list, max_length=10)
+    language: ResponseLanguage = "pt"
 
 
 class LLMPayload(ContractModel):
@@ -352,7 +366,7 @@ class LLMPayload(ContractModel):
 class LLMResponse(LLMPayload):
     """Metadados internos atribuídos pela aplicação; não é a resposta HTTP."""
 
-    provider: Literal["gemini", "openai"]
+    provider: Literal["gemini", "groq", "openrouter", "openai"]
     model: NonBlank
 
 

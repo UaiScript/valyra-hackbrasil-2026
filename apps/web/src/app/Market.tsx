@@ -3,7 +3,8 @@ import type { FC } from 'react';
 import type { ProjectionOut } from '../lib/api/schema';
 import { CANDLE_PERIODS, projectionCandles } from './candles';
 import type { CandlePeriod } from './candles';
-import { formatCents, formatShortDate } from './money';
+import { formatCents, formatShortDate, shortMonthName } from './money';
+import { t } from './i18n';
 
 /*
  * Peças visuais de "mercado" da Central: candles e sparkline (a faixa do topo fica em
@@ -14,9 +15,8 @@ import { formatCents, formatShortDate } from './money';
 export { CANDLE_PERIODS, projectionCandles } from './candles';
 export type { CandlePeriod } from './candles';
 
-const MONTH_LABEL = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' });
 const candleLabel = (period: CandlePeriod, iso: string) =>
-  period === 'month' ? MONTH_LABEL.format(new Date(`${iso}T00:00:00Z`)).replace('.', '') : formatShortDate(iso);
+  period === 'month' ? shortMonthName(Number(iso.slice(5, 7))) : formatShortDate(iso);
 
 export const CandleChart: FC<{ projection: ProjectionOut; height?: number; period?: CandlePeriod }> = ({ projection, height = 220, period = 'week' }) => {
   const candles = useMemo(() => projectionCandles(projection, period), [projection, period]);
@@ -38,7 +38,7 @@ export const CandleChart: FC<{ projection: ProjectionOut; height?: number; perio
   const body = Math.min(46, slot * 0.42);
   return (
     <figure className="cx-candles">
-      <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label={`${meta.title} em velas: ${candles.map((c) => `${formatShortDate(c.start)} a ${formatShortDate(c.end)}, de ${formatCents(c.open)} para ${formatCents(c.close)}`).join('; ')}`}>
+      <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label={`${t('{title} em velas', { title: t(meta.title) })}: ${candles.map((c) => t('{start} a {end}, de {open} para {close}', { start: formatShortDate(c.start), end: formatShortDate(c.end), open: formatCents(c.open), close: formatCents(c.close) })).join('; ')}`}>
         {lo < 0 && hi > 0 && <line className="cx-candles__zero" x1={pad.left} x2={W - pad.right} y1={y(0)} y2={y(0)} />}
         {candles.map((c, i) => {
           const cx = pad.left + slot * (i + 0.5);
@@ -55,9 +55,9 @@ export const CandleChart: FC<{ projection: ProjectionOut; height?: number; perio
         })}
       </svg>
       <figcaption className="cx-candles__legend">
-        <span className="cx-candles__key cx-candles__key--up">{meta.up}</span>
-        <span className="cx-candles__key cx-candles__key--down">{meta.down}</span>
-        <span>Saldo previsto, agrupado por {meta.label.toLowerCase()}</span>
+        <span className="cx-candles__key cx-candles__key--up">{t(meta.up)}</span>
+        <span className="cx-candles__key cx-candles__key--down">{t(meta.down)}</span>
+        <span>{t('Saldo previsto, agrupado por {period}', { period: t(meta.label).toLowerCase() })}</span>
       </figcaption>
     </figure>
   );

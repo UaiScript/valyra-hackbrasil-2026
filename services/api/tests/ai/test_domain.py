@@ -74,10 +74,46 @@ def test_nao_aceita_numero_data_moeda_sinal_escala_ou_unidade_trocados(answer):
         build_explain_response(context(), payload(answer))
 
 
-@pytest.mark.parametrize("answer", ["Saldo zero.", "São cinco mil reais.", "O saldo dobrou."])
-def test_quantidades_por_extenso_nao_sao_conversoes_permitidas(answer):
+def test_resposta_em_ingles_usa_os_separadores_do_ingles():
+    # Seletor EN: o valor continua em BRL, escrito como R$ 5,000.00 no texto em inglês.
+    answer = "The reference balance is R$ 5,000.00 as of 2026-11-01."
+    result = build_explain_response(context(), payload(answer, limitations=[]), "en")
+    assert result.answer == answer
     with pytest.raises(UnsupportedClaimError):
-        build_explain_response(context(), payload(answer))
+        build_explain_response(context(), payload("Balance: R$ 5.000,00.", limitations=[]), "en")
+    with pytest.raises(UnsupportedClaimError):
+        build_explain_response(context(), payload("Balance: R$ 5,000.01.", limitations=[]), "en")
+
+
+@pytest.mark.parametrize(
+    ("answer", "language"),
+    [
+        ("Saldo zero.", "pt"),
+        ("São cinco mil reais.", "pt"),
+        ("O saldo dobrou.", "pt"),
+        ("It doubled.", "en"),
+        ("Two thousand.", "en"),
+        ("Saldo zero.", "en"),
+    ],
+)
+def test_quantidades_por_extenso_nao_sao_conversoes_permitidas(answer, language):
+    with pytest.raises(UnsupportedClaimError):
+        build_explain_response(context(), payload(answer, limitations=[]), language)
+
+
+def test_termo_em_ingles_nao_barra_resposta_em_portugues():
+    # Nome de loja ou manchete em inglês não é quantidade por extenso numa resposta em PT.
+    answer = "A compra na Half Price somou R$ 5.000,00."
+    assert build_explain_response(context(), payload(answer)).answer == answer
+
+
+def test_indicador_decimal_em_ingles_usa_ponto():
+    item = alpha_evidence(value={"kind": "decimal", "value_decimal": "12.500", "unit": "%"})
+    answer = "The indicator is 12.500 %."
+    assert build_explain_response(context([item]), payload(answer, ("e2",)), "en").answer == answer
+    with pytest.raises(UnsupportedClaimError):
+        wrong = payload("The indicator is 12,500 %.", ("e2",))
+        build_explain_response(context([item]), wrong, "en")
 
 
 def test_sinal_negativo_nao_pode_virar_magnitude_positiva():

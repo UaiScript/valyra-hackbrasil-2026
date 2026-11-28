@@ -22,6 +22,7 @@ from valyra.ai.schemas import (
     IntegerValue,
     LLMPayload,
     NonMonetaryUnit,
+    ResponseLanguage,
     TextValue,
 )
 
@@ -75,6 +76,14 @@ _WORD_NUMBER = re.compile(
     r"duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|"
     r"seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|"
     r"novecentas|mil|milhão|milhões|bilhão|bilhões|metade|dobro|dobrou|duplicou|triplo|triplicou)\b"
+)
+# Mesma barreira para respostas em inglês (seletor de idioma). 'one' fica de fora pelo
+# mesmo motivo de 'um': aparece em "one of", "this one" sem ser quantidade.
+_WORD_NUMBER_EN = re.compile(
+    r"\b(?:zero|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|"
+    r"fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|"
+    r"sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?|half|"
+    r"double|doubled|twice|triple|tripled|quadrupled)\b"
 )
 
 
@@ -131,7 +140,12 @@ def _supported_dates(context: EvidenceContext, items: list[EvidenceItem]) -> set
     return dates
 
 
-def _validate_text(text: str, context: EvidenceContext, items: list[EvidenceItem]) -> None:
+def _validate_text(
+    text: str,
+    context: EvidenceContext,
+    items: list[EvidenceItem],
+    language: ResponseLanguage = "pt",
+) -> None:
     allowed_urls = {
         str(item.source.source_url) for item in items if isinstance(item.source, AlphaSignalSource)
     }
@@ -173,7 +187,9 @@ def _validate_text(text: str, context: EvidenceContext, items: list[EvidenceItem
 
     working = _DATE.sub(mask_date, working)
     values = {
-        _compact(item.display_value) for item in items if not isinstance(item.value, TextValue)
+        _compact(item.display_in(language))
+        for item in items
+        if not isinstance(item.value, TextValue)
     }
     # Contagem permite o inteiro isolado; dinheiro e indicadores exigem a unidade.
     values.update(
@@ -191,11 +207,18 @@ def _validate_text(text: str, context: EvidenceContext, items: list[EvidenceItem
             or _compact(match.group()) not in values
         ):
             raise UnsupportedClaimError("Valor ou unidade ausente das evidências citadas")
-    if _WORD_NUMBER.search(working):
+    # Em português vale só a lista portuguesa: nomes e manchetes podem trazer termos em
+    # inglês ("half", "ten") sem serem quantidades. Em inglês, as duas listas valem.
+    word_number = _WORD_NUMBER.search(working)
+    if word_number is None and language == "en":
+        word_number = _WORD_NUMBER_EN.search(working)
+    if word_number:
         raise UnsupportedClaimError("Quantidade por extenso não reproduz a apresentação original")
 
 
-def build_explain_response(context: EvidenceContext, payload: LLMPayload) -> ExplainResponse:
+def build_explain_response(
+    context: EvidenceContext, payload: LLMPayload, language: ResponseLanguage = "pt"
+) -> ExplainResponse:
     """Valida metadados e números literais, sem certificar semântica ou causalidade."""
     # Modelos frozen ainda contêm listas mutáveis. Revalidar um snapshot evita que
     # append/model_copy/model_construct burlem os checks feitos na construção.
@@ -228,9 +251,9 @@ def build_explain_response(context: EvidenceContext, payload: LLMPayload) -> Exp
                     ids.append(dependency)
                     seen.add(dependency)
     cited = [items[key] for key in ids]
-    _validate_text(payload.answer, context, cited)
+    _validate_text(payload.answer, context, cited, language)
     for limitation in payload.limitations:
-        _validate_text(limitation, context, cited)
+        _validate_text(limitation, context, cited, language)
     return ExplainResponse(
         answer=payload.answer,
         as_of=context.as_of,

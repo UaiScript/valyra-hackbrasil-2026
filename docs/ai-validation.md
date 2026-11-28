@@ -53,7 +53,9 @@ servidor acrescenta ao prompt a partir dos dados tipados, sem `float`:
   Não é um analisador completo de português: `um`/`uma` também são artigos, e
   quantidades implícitas ou outras construções linguísticas exigem revisão.
   O prompt exige copiar os valores de apresentação, sem números por extenso ou
-  listas numeradas.
+  listas numeradas. Em respostas `en`, a apresentação usa os separadores do inglês
+  (R$ 5,000.00; 12.500 %) e a barreira inclui também a lista inglesa (two, half,
+  doubled); em `pt`, termos em inglês não são barrados.
 - Limitações originais produzidas pelo servidor são preservadas. A checagem de
   literais se aplica ao texto gerado pelo LLM, não inventa evidências para justificar
   mensagens operacionais já fornecidas pelo servidor.

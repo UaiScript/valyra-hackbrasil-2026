@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { centsToInput, compareDecimal, formatCents, formatDecimal, formatInstant, formatIsoDate, formatMonth, formatScore, formatShortDate, parseReaisToCents, shiftMonth } from '../src/app/money.ts';
+import { centsToInput, compareDecimal, formatCents, formatDecimal, formatInstant, formatIsoDate, formatMonth, formatScore, formatShortDate, parseReaisToCents, roundDecimal, shiftMonth } from '../src/app/money.ts';
 
 test('formatCents usa centavos inteiros sem float', () => {
   assert.equal(formatCents(500000), 'R$ 5.000,00');
@@ -65,4 +65,33 @@ test('compareDecimal compara texto decimal sem float', () => {
   assert.equal(compareDecimal('10', '9.999'), 1);
   assert.equal(compareDecimal('15.00', '15'), 0);
   assert.equal(compareDecimal('-0', '0'), 0);
+});
+
+test('em inglês a moeda continua BRL e só a escrita muda', async () => {
+  const money = await import('../src/app/money.ts');
+  money.setFormatLanguage('en');
+  try {
+    assert.equal(money.formatCents(123456789), 'R$ 1,234,567.89');
+    assert.equal(money.formatCents(-12990), '-R$ 129.90');
+    assert.equal(money.parseReaisToCents('1,234.56'), 123456);
+    assert.equal(money.centsToInput(421050), '4210.50');
+    assert.equal(money.formatIsoDate('2026-11-09'), '11/09/2026');
+    assert.equal(money.formatMonth('2026-10'), 'October 2026');
+    assert.equal(money.formatShortDate('2026-11-09'), 'Nov 9');
+    assert.equal(money.formatDecimal('-1234.5'), '-1,234.5');
+    assert.equal(money.formatScore('0.8125'), '0.81');
+  } finally {
+    money.setFormatLanguage('pt');
+  }
+  assert.equal(money.formatCents(123456), 'R$ 1.234,56');
+});
+
+test('roundDecimal arredonda texto decimal sem float', () => {
+  assert.equal(roundDecimal('4.349', 1), '4,3');
+  assert.equal(roundDecimal('4.35', 1), '4,4');
+  assert.equal(roundDecimal('9.96', 1), '10,0');
+  assert.equal(roundDecimal('-0.04', 1), '0,0');
+  assert.equal(roundDecimal('-6.02', 1), '-6,0');
+  assert.equal(roundDecimal('15', 2), '15,00');
+  assert.equal(roundDecimal('1234.5', 0), '1.235');
 });

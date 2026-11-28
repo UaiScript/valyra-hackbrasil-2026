@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from valyra.alpha import service
 from valyra.alpha.domain import (
     BUSINESS_ZONE,
+    FORECAST_SGS_SERIES,
     NORMAL_YEARS,
     RAIN_WINDOW_DAYS,
     REGIONS,
@@ -101,12 +102,17 @@ def fetch_sgs(
 
 
 def fetch_brapi(
-    client: httpx.Client, series: Series, *, token: str, backfill_days: int | None = None
+    client: httpx.Client,
+    series: Series,
+    *,
+    token: str,
+    backfill_days: int | None = None,
+    history: bool = False,
 ) -> list[Observation]:
     assert series.ticker is not None
     url = BRAPI_URL.format(ticker=series.ticker)
     params = {"token": token.strip()} if token.strip() else {}
-    if backfill_days is not None:
+    if backfill_days is not None or history:
         params.update(range="3mo", interval="1d")
     response = client.get(url, params=params or None)
     response.raise_for_status()
@@ -116,19 +122,26 @@ def fetch_brapi(
     if not isinstance(results, list) or not results or not isinstance(results[0], dict):
         raise SgsFormatError("resposta da brapi sem resultados")
     quote = results[0]
-    if backfill_days is not None:
+    historical = []
+    if backfill_days is not None or history:
         data = quote.get("data")
-        history = quote.get("historicalDataPrice")
-        if history is None and isinstance(data, dict):
-            history = data.get("historicalDataPrice")
-        if not isinstance(history, list):
-            raise SgsFormatError("histórico da brapi ausente")
+        prices = quote.get("historicalDataPrice")
+        if prices is None and isinstance(data, dict):
+            prices = data.get("historicalDataPrice")
+        if not isinstance(prices, list):
+            if not history:
+                raise SgsFormatError("histórico da brapi ausente")
+            prices = []
         closes = {}
-        for row in history:
+        for row in prices:
             if not isinstance(row, dict):
+                if history:
+                    continue
                 raise SgsFormatError("registro histórico inválido")
             epoch = row.get("date")
             if not isinstance(epoch, int) or isinstance(epoch, bool):
+                if history:
+                    continue
                 raise SgsFormatError("data histórica da brapi inválida")
             day = (
                 (datetime(1970, 1, 1, tzinfo=UTC) + timedelta(seconds=epoch))
@@ -144,10 +157,12 @@ def fetch_brapi(
                         close = value
                         break
             if close is None:
+                if history:
+                    continue
                 raise SgsFormatError("fechamento histórico inválido")
             closes[day] = close
         points = sorted(closes.items())
-        return [
+        historical = [
             Observation(
                 series,
                 day,
@@ -158,6 +173,8 @@ def fetch_brapi(
             )
             for (_, before), (day, value) in zip(points, points[1:], strict=False)
         ]
+        if not history:
+            return historical
     raw_time = str(quote.get("regularMarketTime", ""))
     try:
         moment = datetime.fromisoformat(raw_time.replace("Z", "+00:00"))
@@ -167,7 +184,10 @@ def fetch_brapi(
         raise SgsFormatError("horário da cotação sem fuso")
     value = parse_decimal(str(quote.get("regularMarketChangePercent", "")))
     # A URL pública não leva o token: ele é segredo do repositório.
-    return [Observation(series, moment.astimezone(BUSINESS_ZONE).date(), value, url)]
+    day = moment.astimezone(BUSINESS_ZONE).date()
+    return [item for item in historical if item.observation_date < day] + [
+        Observation(series, day, value, url)
+    ]
 
 
 def _daily_rain(body: object) -> dict[date, Decimal]:
@@ -260,7 +280,7 @@ def ingest(
     # Cada tarefa coleta um grupo de séries; uma falha marca todas as séries do grupo.
     tasks: list[tuple[tuple[Series, ...], Callable[[], list[Observation]]]] = []
     if "bcb" in sources:
-        for series in SGS_SERIES:
+        for series in SGS_SERIES + FORECAST_SGS_SERIES:
             tasks.append(
                 (
                     (series,),
@@ -274,7 +294,14 @@ def ingest(
             tasks.append(
                 (
                     (series,),
-                    partial(fetch_brapi, client, series, token=token, backfill_days=backfill_days),
+                    partial(
+                        fetch_brapi,
+                        client,
+                        series,
+                        token=token,
+                        backfill_days=backfill_days,
+                        history=backfill_days is not None,
+                    ),
                 )
             )
     if "clima" in sources:

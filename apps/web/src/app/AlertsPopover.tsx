@@ -8,6 +8,7 @@ import { ALERTS_CHANGED } from './alertsEvents';
 import { formatCents, formatShortDate } from './money';
 import { ROUTES } from './router';
 import { useApi } from './useApi';
+import { plural, t } from './i18n';
 
 /*
  * Janela pequena de alertas, aberta pelo sino e pelos atalhos de alerta da Central.
@@ -61,20 +62,20 @@ export const AlertsPopover: FC<{ open: boolean; onClose: () => void }> = ({ open
   const fresh = items.filter((a) => a.status === 'new').length;
 
   return (
-    <div ref={boxRef} className="cx-alerts-pop" role="dialog" aria-label="Alertas" tabIndex={-1}>
+    <div ref={boxRef} className="cx-alerts-pop" role="dialog" aria-label={t('Alertas')} tabIndex={-1}>
       <header className="cx-alerts-pop__head">
         <div>
-          <h2>Alertas</h2>
-          <small>{alerts.state.data ? (fresh ? `${fresh} ${fresh === 1 ? 'novo' : 'novos'}` : 'Nenhum novo') : 'Carregando…'}</small>
+          <h2>{t('Alertas')}</h2>
+          <small>{alerts.state.data ? (fresh ? plural(fresh, '{n} novo', '{n} novos') : t('Nenhum novo')) : t('Carregando…')}</small>
         </div>
-        <button type="button" className="cx-chat-panel__btn" onClick={onClose} aria-label="Fechar alertas"><X size={16} aria-hidden="true" /></button>
+        <button type="button" className="cx-chat-panel__btn" onClick={onClose} aria-label={t('Fechar alertas')}><X size={16} aria-hidden="true" /></button>
       </header>
       {error && <p className="cx-alerts-pop__error" role="alert">{error}</p>}
-      {alerts.state.status === 'error' && <p className="cx-alerts-pop__error" role="alert">{describeError(alerts.state.error)} <button type="button" className="app-link" onClick={alerts.reload}>Tentar de novo</button></p>}
+      {alerts.state.status === 'error' && <p className="cx-alerts-pop__error" role="alert">{describeError(alerts.state.error)} <button type="button" className="app-link" onClick={alerts.reload}>{t('Tentar de novo')}</button></p>}
       {alerts.state.data && items.length === 0 && (
         <div className="cx-alerts-pop__empty">
           <BellOff size={22} aria-hidden="true" />
-          <p>Nenhum alerta por enquanto. A projeção de 30 dias está acima de zero.</p>
+          <p>{t('Nenhum alerta por enquanto. A projeção de 30 dias está acima de zero.')}</p>
         </div>
       )}
       {items.length > 0 && (
@@ -85,13 +86,13 @@ export const AlertsPopover: FC<{ open: boolean; onClose: () => void }> = ({ open
               <li key={a.id} className={`cx-alerts-pop__item cx-alerts-pop__item--${a.severity}${a.status === 'read' ? ' is-read' : ''}`}>
                 <span className="cx-alerts-pop__icon" aria-hidden="true"><Icon size={16} /></span>
                 <div>
-                  <b>{a.title}</b>
-                  <small>Menor saldo previsto {formatCents(a.evidence.min_balance_cents)} em {formatShortDate(a.evidence.min_balance_date)}</small>
+                  <b>{t(a.title)}</b>
+                  <small>{t('Menor saldo previsto {value} em {date}', { value: formatCents(a.evidence.min_balance_cents), date: formatShortDate(a.evidence.min_balance_date) })}</small>
                   <span className="cx-alerts-pop__actions">
-                    <a href={askHref(`O que explica o alerta "${a.title}" com menor saldo previsto em ${formatShortDate(a.evidence.min_balance_date)}?`)} onClick={onClose}><Sparkles size={13} aria-hidden="true" />Por quê?</a>
+                    <a href={askHref(t('O que explica o alerta "{title}" com menor saldo previsto em {date}?', { title: t(a.title), date: formatShortDate(a.evidence.min_balance_date) }))} onClick={onClose}><Sparkles size={13} aria-hidden="true" />{t('Por quê?')}</a>
                     {a.status === 'new' && (
                       <button type="button" disabled={busyId === a.id} onClick={() => void markRead(a)}>
-                        <Check size={13} aria-hidden="true" />{busyId === a.id ? 'Marcando…' : 'Marcar como lido'}
+                        <Check size={13} aria-hidden="true" />{busyId === a.id ? t('Marcando…') : t('Marcar como lido')}
                       </button>
                     )}
                   </span>
@@ -101,7 +102,7 @@ export const AlertsPopover: FC<{ open: boolean; onClose: () => void }> = ({ open
           })}
         </ul>
       )}
-      <a className="cx-alerts-pop__all" href={ROUTES.alerts} data-full="true" onClick={onClose}>Ver todos os alertas<ArrowUpRight size={14} aria-hidden="true" /></a>
+      <a className="cx-alerts-pop__all" href={ROUTES.alerts} data-full="true" onClick={onClose}>{t('Ver todos os alertas')}<ArrowUpRight size={14} aria-hidden="true" /></a>
     </div>
   );
 };

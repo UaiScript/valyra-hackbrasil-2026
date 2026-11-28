@@ -1,13 +1,30 @@
 // Dinheiro chega da API em centavos inteiros (ADR-0009). Formatação e leitura usam
 // só aritmética de strings/BigInt: nunca dividimos por 100 em ponto flutuante.
+//
+// O idioma (seletor PT/EN, i18n.tsx) muda só a escrita: a moeda continua BRL e o valor é o
+// mesmo. Em inglês, R$ 1.234,56 vira R$ 1,234.56 e 09/11/2026 vira 11/09/2026.
+// O estado fica aqui, sem import, para os testes rodarem direto no Node.
 
-/** Formata centavos como BRL, ex.: -12990 → "-R$ 129,90". */
+type FormatLanguage = 'pt' | 'en';
+let lang: FormatLanguage = 'pt';
+
+/** Chamado pelo provedor de idioma; nunca muda valores, só separadores e nomes de mês. */
+export function setFormatLanguage(next: FormatLanguage) {
+  lang = next;
+}
+
+function separators(): { thousands: string; decimal: string } {
+  return lang === 'en' ? { thousands: ',', decimal: '.' } : { thousands: '.', decimal: ',' };
+}
+
+/** Formata centavos como BRL, ex.: -12990 → "-R$ 129,90" (em inglês, "-R$ 129.90"). */
 export function formatCents(cents: number): string {
   if (!Number.isSafeInteger(cents)) throw new RangeError('Valor em centavos fora da faixa segura');
+  const { thousands, decimal } = separators();
   const negative = cents < 0;
   const digits = String(negative ? -cents : cents).padStart(3, '0');
-  const reais = digits.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${negative ? '-' : ''}R$ ${reais},${digits.slice(-2)}`;
+  const reais = digits.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, thousands);
+  return `${negative ? '-' : ''}R$ ${reais}${decimal}${digits.slice(-2)}`;
 }
 
 /**
@@ -15,7 +32,9 @@ export function formatCents(cents: number): string {
  * centavos inteiros, ou null se o texto não for um valor válido.
  */
 export function parseReaisToCents(text: string): number | null {
-  const clean = text.trim().replace(/^R\$\s*/i, '');
+  let clean = text.trim().replace(/^R\$\s*/i, '');
+  // Em inglês o formulário mostra "1,234.56": trocamos os separadores e seguimos a regra única.
+  if (lang === 'en') clean = clean.replace(/[.,]/g, (c) => (c === '.' ? ',' : '.'));
   const match = /^(-)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/.exec(clean);
   if (!match) return null;
   const [, sign, intPart, frac = ''] = match;
@@ -26,25 +45,39 @@ export function parseReaisToCents(text: string): number | null {
   return Number(value);
 }
 
-/** Centavos para o texto editável do formulário, ex.: 421050 → "4210,50". */
+/** Centavos para o texto editável do formulário, ex.: 421050 → "4210,50" ("4210.50" em inglês). */
 export function centsToInput(cents: number): string {
-  return formatCents(cents).replace('R$ ', '').replace(/\./g, '');
+  const { thousands } = separators();
+  return formatCents(cents).replace('R$ ', '').split(thousands).join('');
 }
 
-/** Data de negócio ISO (AAAA-MM-DD) para DD/MM/AAAA, sem passar por Date e fuso. */
+/** Data de negócio ISO (AAAA-MM-DD) para DD/MM/AAAA (MM/DD/AAAA em inglês), sem Date e fuso. */
 export function formatIsoDate(iso: string): string {
   const [y, m, d] = iso.split('-');
-  return d && m && y ? `${d}/${m}/${y}` : iso;
+  if (!(d && m && y)) return iso;
+  return lang === 'en' ? `${m}/${d}/${y}` : `${d}/${m}/${y}`;
 }
 
-const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-const MONTHS_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const MONTHS = {
+  pt: ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+const MONTHS_SHORT = {
+  pt: ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'],
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+};
 
-/** Mês AAAA-MM por extenso, ex.: "2026-10" → "outubro de 2026". */
+/** Nome curto do mês (1–12) no idioma atual, ex.: 11 → "nov" / "Nov". */
+export function shortMonthName(month: number): string {
+  return MONTHS_SHORT[lang][month - 1] ?? String(month);
+}
+
+/** Mês AAAA-MM por extenso, ex.: "2026-10" → "outubro de 2026" / "October 2026". */
 export function formatMonth(month: string): string {
   const [y, m] = month.split('-');
-  const name = MONTHS[Number(m) - 1];
-  return name && y ? `${name} de ${y}` : month;
+  const name = MONTHS[lang][Number(m) - 1];
+  if (!(name && y)) return month;
+  return lang === 'en' ? `${name} ${y}` : `${name} de ${y}`;
 }
 
 /** Soma `delta` meses a AAAA-MM com aritmética inteira, sem Date nem fuso. */
@@ -54,11 +87,12 @@ export function shiftMonth(month: string, delta: number): string {
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
 }
 
-/** Data ISO curta para eixos e marcadores, ex.: "2026-11-09" → "9 nov". */
+/** Data ISO curta para eixos e marcadores, ex.: "2026-11-09" → "9 nov" / "Nov 9". */
 export function formatShortDate(iso: string): string {
   const [, m, d] = iso.split('-');
-  const name = MONTHS_SHORT[Number(m) - 1];
-  return name && d ? `${Number(d)} ${name}` : iso;
+  const name = MONTHS_SHORT[lang][Number(m) - 1];
+  if (!(name && d)) return iso;
+  return lang === 'en' ? `${name} ${Number(d)}` : `${Number(d)} ${name}`;
 }
 
 /**
@@ -68,7 +102,7 @@ export function formatShortDate(iso: string): string {
  */
 export function formatScore(score: string): string {
   const [int = '0', frac = ''] = score.split('.');
-  return `${int},${frac.padEnd(2, '0').slice(0, 2)}`;
+  return `${int}${separators().decimal}${frac.padEnd(2, '0').slice(0, 2)}`;
 }
 
 /**
@@ -76,15 +110,37 @@ export function formatScore(score: string): string {
  * sem converter para float, para nunca exibir um valor diferente do que a fonte publicou.
  */
 export function formatDecimal(value: string): string {
+  const { thousands, decimal } = separators();
   const negative = value.startsWith('-');
   const [int = '0', frac = ''] = (negative ? value.slice(1) : value).split('.');
-  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${negative ? '-' : ''}${grouped}${frac ? `,${frac}` : ''}`;
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, thousands);
+  return `${negative ? '-' : ''}${grouped}${frac ? `${decimal}${frac}` : ''}`;
 }
 
-/** Instante UTC da API mostrado no horário de Brasília, ex.: "27/11/2026, 14:07". */
+/** Locale do Intl no idioma atual (pt-BR ou en-US). */
+export function intlLocale(): string {
+  return lang === 'en' ? 'en-US' : 'pt-BR';
+}
+
+/**
+ * Texto decimal da API arredondado a `places` casas (meio para cima) e mostrado no idioma do seletor,
+ * sem passar por float: "4.349" com 1 casa vira "4,3" (ou "4.3" em inglês); "-0.04" vira "0,0".
+ */
+export function roundDecimal(value: string, places: number): string {
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
+  if (!match) return value;
+  const [, sign, int, frac = ''] = match;
+  const scaled = BigInt(int + (frac + '0'.repeat(places + 1)).slice(0, places + 1));
+  const rounded = scaled / 10n + (scaled % 10n >= 5n ? 1n : 0n);
+  const digits = rounded.toString().padStart(places + 1, '0');
+  const whole = digits.slice(0, digits.length - places);
+  const dec = places ? `.${digits.slice(digits.length - places)}` : '';
+  return formatDecimal(`${sign && rounded !== 0n ? '-' : ''}${whole}${dec}`);
+}
+
+/** Instante UTC da API no horário de Brasília, ex.: "27/11/2026, 14:07" / "11/27/2026, 02:07 PM". */
 export function formatInstant(iso: string): string {
-  return new Intl.DateTimeFormat('pt-BR', {
+  return new Intl.DateTimeFormat(intlLocale(), {
     timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
   }).format(new Date(iso));
 }

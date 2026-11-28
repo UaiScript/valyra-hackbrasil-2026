@@ -160,7 +160,7 @@ A validação lexical não comprova causalidade ou associação semântica entre
 e métrica. Os limites e exemplos de avaliação permanecem em
 [ai-validation.md](ai-validation.md).
 
-### Estudo de oscilação da soja (ADR-0014)
+### Estudo de oscilação da soja (ADR-0017)
 
 O radar fornece `soy_volatility_ridge_v1`: M0 usa mercado e M1 acrescenta o módulo
 absoluto da anomalia hídrica de Sorriso-MT, para a oscilação de cinco pregões de

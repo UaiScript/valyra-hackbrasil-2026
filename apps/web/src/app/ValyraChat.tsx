@@ -9,6 +9,7 @@ import { Answer } from './AiAnswer';
 import { ROUTES } from './router';
 import { useApi } from './useApi';
 import { useProfile } from './useProfile';
+import { t as tr, useI18n } from './i18n';
 
 /*
  * Conversa com a Valyra AI compartilhada entre a barra lateral de chat e a tela cheia
@@ -16,6 +17,7 @@ import { useProfile } from './useProfile';
  * ou voltar para a barra continue o mesmo diálogo em vez de começar outro.
  */
 
+// Em português; a grade mostra e envia a versão do idioma escolhido (tr na renderização).
 const SUGGESTIONS = [
   'Por que meu saldo previsto fica negativo nos próximos dias?',
   'Onde estou gastando mais neste mês?',
@@ -66,8 +68,9 @@ export const ValyraChatProvider: FC<{ children: ReactNode }> = ({ children }) =>
   const nextId = useRef(1);
   const busy = turns.some((t) => t.status === 'loading');
   const { profile } = useProfile();
+  const { lang } = useI18n();
   // Perguntas do perfil primeiro, completadas pelas gerais, sem repetir: a grade fica com 6.
-  const suggestions = useMemo(() => [...new Set([...profile.questions, ...SUGGESTIONS])].slice(0, SUGGESTIONS.length), [profile.questions]);
+  const suggestions = useMemo(() => [...new Set([...profile.questions, ...SUGGESTIONS])].slice(0, SUGGESTIONS.length).map((q) => tr(q)), [profile.questions, lang]);
 
   const ask = useCallback(async (question: string) => {
     const q = question.trim();
@@ -78,7 +81,8 @@ export const ValyraChatProvider: FC<{ children: ReactNode }> = ({ children }) =>
       const response = await explain(account.id, q);
       setTurns((ts) => ts.map((t) => (t.id === id ? { id, question: q, status: 'done', response } : t)));
     } catch (err) {
-      const message = err instanceof ApiError ? AI_MESSAGES[err.code] ?? describeError(err) : describeError(err);
+      const known = err instanceof ApiError ? AI_MESSAGES[err.code] : undefined;
+      const message = known ? tr(known) : describeError(err);
       setTurns((ts) => ts.map((t) => (t.id === id ? { id, question: q, status: 'error', message } : t)));
     }
   }, [account, busy]);
@@ -132,7 +136,7 @@ export const ChatBody: FC<{ compact?: boolean; autoFocus?: boolean }> = ({ compa
       <div className="cx-thread" aria-live="polite">
         {turns.length === 0 && (
           <div className="cx-suggestions">
-            <span className="cx-suggestions__title">Comece por uma destas</span>
+            <span className="cx-suggestions__title">{tr('Comece por uma destas')}</span>
             <div>
               {(compact ? suggestions.slice(0, 4) : suggestions).map((s) => (
                 <button key={s} type="button" className="cx-suggestion" disabled={!account} onClick={() => send(s)}>{s}</button>
@@ -145,7 +149,7 @@ export const ChatBody: FC<{ compact?: boolean; autoFocus?: boolean }> = ({ compa
             <div className="cx-msg cx-msg--user"><span className="cx-msg__avatar" aria-hidden="true"><User size={14} /></span><p>{t.question}</p></div>
             <div className="cx-msg cx-msg--ai">
               <span className="cx-msg__avatar cx-msg__avatar--ai" aria-hidden="true"><Bot size={14} /></span>
-              {t.status === 'loading' && <p className="cx-thinking"><Loader2 className="app-spin" size={15} aria-hidden="true" />Cruzando evidências da conta…</p>}
+              {t.status === 'loading' && <p className="cx-thinking"><Loader2 className="app-spin" size={15} aria-hidden="true" />{tr('Cruzando evidências da conta…')}</p>}
               {t.status === 'error' && <p className="cx-ai-error"><TriangleAlert size={15} aria-hidden="true" />{t.message}</p>}
               {t.status === 'done' && <Answer r={t.response} />}
             </div>
@@ -155,20 +159,20 @@ export const ChatBody: FC<{ compact?: boolean; autoFocus?: boolean }> = ({ compa
       </div>
 
       <form className="cx-composer" onSubmit={submit}>
-        <label className="sr-only" htmlFor={inputId}>Sua pergunta</label>
+        <label className="sr-only" htmlFor={inputId}>{tr('Sua pergunta')}</label>
         <textarea
           ref={inputRef}
           id={inputId}
           rows={1}
           value={text}
           maxLength={2000}
-          placeholder={account ? 'Pergunte sobre seu saldo, gastos ou projeção…' : 'Carregando conta…'}
+          placeholder={account ? tr('Pergunte sobre seu saldo, gastos ou projeção…') : tr('Carregando conta…')}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text); } }}
         />
-        <button type="submit" className="cx-send" disabled={!text.trim() || !account || busy} aria-label="Enviar pergunta"><ArrowUp size={18} /></button>
+        <button type="submit" className="cx-send" disabled={!text.trim() || !account || busy} aria-label={tr('Enviar pergunta')}><ArrowUp size={18} /></button>
       </form>
-      <p className="cx-ai__fine">Respostas explicam dados sintéticos da demonstração; não são recomendação financeira.</p>
+      <p className="cx-ai__fine">{tr('Respostas explicam dados sintéticos da demonstração; não são recomendação financeira.')}</p>
     </>
   );
 };
@@ -193,16 +197,16 @@ export const ChatPanel: FC = () => {
   if (!panelOpen) return null;
   return (
     <div className="cx-chat-layer">
-      <button type="button" className="cx-chat-scrim" aria-label="Fechar chat" tabIndex={-1} onClick={closePanel} />
+      <button type="button" className="cx-chat-scrim" aria-label={tr('Fechar chat')} tabIndex={-1} onClick={closePanel} />
       <aside ref={panelRef} className="cx-chat-panel" role="dialog" aria-modal="true" aria-labelledby="cx-chat-title">
         <header className="cx-chat-panel__head">
           <span className="cx-chat-panel__orb" aria-hidden="true"><Sparkles size={16} /></span>
           <div>
-            <h2 id="cx-chat-title">Pergunte ao Valyra</h2>
-            <small>Explica as evidências da sua conta, sem criar números</small>
+            <h2 id="cx-chat-title">{tr('Pergunte ao Valyra')}</h2>
+            <small>{tr('Explica as evidências da sua conta, sem criar números')}</small>
           </div>
-          <a className="cx-chat-panel__btn" href={ROUTES.ai} data-full="true" onClick={closePanel} aria-label="Abrir em tela cheia" title="Abrir em tela cheia"><Maximize2 size={16} aria-hidden="true" /></a>
-          <button type="button" className="cx-chat-panel__btn" onClick={closePanel} aria-label="Fechar chat" title="Fechar (Esc)"><X size={17} aria-hidden="true" /></button>
+          <a className="cx-chat-panel__btn" href={ROUTES.ai} data-full="true" onClick={closePanel} aria-label={tr('Abrir em tela cheia')} title={tr('Abrir em tela cheia')}><Maximize2 size={16} aria-hidden="true" /></a>
+          <button type="button" className="cx-chat-panel__btn" onClick={closePanel} aria-label={tr('Fechar chat')} title={tr('Fechar (Esc)')}><X size={17} aria-hidden="true" /></button>
         </header>
         <div className="cx-chat-panel__body">
           <ChatBody compact autoFocus />

@@ -2,6 +2,7 @@ import type { FC } from 'react';
 import { useEffect, useRef } from 'react';
 import { Sparkles } from 'lucide-react';
 import { ChatBody, questionFromHref, useValyraChat } from '../ValyraChat';
+import { t } from '../i18n';
 
 /** Tela cheia da Valyra AI: mesma conversa da barra lateral, com mais espaço. */
 export const AskValyra: FC = () => {
@@ -26,8 +27,8 @@ export const AskValyra: FC = () => {
       <section className="cx-ai__intro">
         <span className="cx-ai__orb" aria-hidden="true"><Sparkles size={22} /></span>
         <div>
-          <h2>Pergunte ao Valyra</h2>
-          <p>A IA lê as evidências calculadas para a sua conta (saldo, transações, recorrências, projeção) e explica em linguagem simples. Ela <strong>não cria números</strong>: cada valor da resposta aparece abaixo com origem e período.</p>
+          <h2>{t('Pergunte ao Valyra')}</h2>
+          <p>{t('A IA lê as evidências calculadas para a sua conta (saldo, transações, recorrências, projeção) e explica em linguagem simples, no idioma escolhido.')} <strong>{t('Ela não cria números')}</strong>{t(': cada valor da resposta aparece abaixo com origem e período.')}</p>
         </div>
       </section>
       <ChatBody />
