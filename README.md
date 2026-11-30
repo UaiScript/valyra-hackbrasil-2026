@@ -61,7 +61,7 @@ Na Valyra, **nenhum número é calculado ou inventado por um modelo de linguagem
 
 A demonstração abre com um seletor de perfis. Cada um é um cliente fictício com histórico sintético desde agosto, e a Central, o menu, a faixa do topo, o radar e as perguntas à IA se adaptam a ele ([docs/demo.md](docs/demo.md)).
 
-| Perfil | O que aparece | Plano no modelo de negócio |
+| Perfil | O que aparece | Plano na proposta de negócio |
 | --- | --- | --- |
 | **Orçamento apertado** (Camila) | Mês no vermelho, cerca de R$ 5 por dia de orçamento, gastos atípicos e alerta de saldo negativo antes do salário. | Grátis (B2C freemium) |
 | **Começando a investir** | Sobra no mês, aplicação mensal no CDB, primeiras ações e foco em juros, inflação e bolsa. | Premium (assinatura) |
@@ -69,11 +69,13 @@ A demonstração abre com um seletor de perfis. Cada um é um cliente fictício 
 
 Toda a interface e as respostas da Valyra AI alternam entre **português e inglês** no seletor `PT | EN`, mantendo valores em `BRL`. O `npm test` reprova qualquer frase da interface sem tradução.
 
-## Modelo de negócio
+## Modelo de negócio (proposta)
+
+Proposta de receita da equipe, já refletida nos perfis da demo:
 
 - **B2C freemium:** o plano grátis cobre o orçamento do dia a dia; a assinatura Premium aprofunda o contexto econômico para quem começa a investir.
 - **B2B2C:** bancos, cooperativas e corretoras oferecem a Valyra aos próprios clientes como camada de educação e contexto financeiro.
-- **O que não fazemos:** não vendemos dados e não recebemos comissão por produto. A Valyra não tem incentivo para empurrar investimento, e por isso pode explicar sem viés.
+- **Princípio da proposta:** sem venda de dados e sem comissão por produto, para que a Valyra não tenha incentivo para empurrar investimento e possa explicar sem viés.
 
 ## Diferenciais técnicos verificáveis
 
@@ -86,7 +88,7 @@ Toda a interface e as respostas da Valyra AI alternam entre **português e ingl�
 
 - **Fontes ativas ([ADR-0012](docs/adr/0012-fontes-alpha.md), [ADR-0013](docs/adr/0013-relatorio-semanal-noticias.md)):** Banco Central (`SGS` 432 Selic, 12 CDI, 433 IPCA, 1 Dólar PTAX e 27575 IC-Br Agropecuária), `brapi.dev` (`PETR4`, `VALE3`, `ITUB4`, `MGLU3` e `SLCE3`), `Open-Meteo` (Sorriso-MT, Rio Verde-GO e Mogi das Cruzes-SP) e RSS públicos (Agência Brasil, BCB e IBGE).
 - **Dados da demo:** apenas extratos sintéticos (`datasets/samples/`). Indicadores e manchetes não provam causa sobre gastos individuais.
-- **Fora do escopo do MVP:** autenticação multiusuário real, Open Finance, histórico de chat persistido e armazenamento analítico em DuckDB/Parquet.
+- **Fora do escopo do MVP:** autenticação multiusuário real, Open Finance, histórico de chat persistido, cotações monetárias em reais no contrato da IA e armazenamento analítico em DuckDB/Parquet.
 
 ## Arquitetura e hospedagem
 
@@ -174,7 +176,7 @@ Mapa completo em [docs/README.md](docs/README.md), glossário em [docs/glossary.
 
 **Demo profiles.** *Tight budget* (free tier), *Starting to invest* (Premium) and *Investor* (offered through partner banks and brokers, B2B2C), each with synthetic history since August.
 
-**Business model.** B2C freemium plus B2B2C distribution through banks, credit unions and brokers. We do not sell data and take no product commissions, so Valyra can explain without bias.
+**Business model (proposal).** B2C freemium plus B2B2C distribution through banks, credit unions and brokers. The proposal rules out selling data and taking product commissions, so Valyra can explain without bias.
 
 **Stack and hosting.** React + TypeScript + Vite on Vercel; Python 3.12 + FastAPI on Render Free; PostgreSQL on Neon Free; scheduled data collection on GitHub Actions; Gemini with Groq, OpenRouter and OpenAI as fallbacks. All on free tiers.
 
