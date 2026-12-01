@@ -8,7 +8,7 @@
 
 *Financial intelligence to plan your budget and understand the context behind your investments.*
 
-[**Abrir o app**](https://valyra-landing.vercel.app/#/app) · [**Apresentação**](https://valyra-landing.vercel.app/) · [**Vídeo pitch**](#vídeo-pitch) · [**English**](#english-summary) · [API `/health`](https://valyra-api.onrender.com/health)
+[**Abrir o app**](https://valyra-landing.vercel.app/#/app) · [**Apresentação**](https://valyra-landing.vercel.app/) · [**Vídeo pitch**](https://drive.google.com/file/d/11qx38ZE4kUwMe1E5rOfpJs75LrWBUit9/view?usp=sharing) · [**English**](#english-summary) · [API `/health`](https://valyra-api.onrender.com/health)
 
 `Hack Brasil 2026` · `Trilha 5: Pagamentos & finanças` · `Equipe UaiScript`
 
